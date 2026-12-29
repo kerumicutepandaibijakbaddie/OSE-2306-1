@@ -1,0 +1,263 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated @oceanstarelite.com user with approval status and RBAC role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 100 },
+        "jobTitle": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin", "staff", "viewer"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "revoked"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "approvedBy": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["uid", "email", "displayName", "role", "status"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Audit log for logins, logouts, CRUD, bulk uploads, trash, and admin changes.",
+      "type": "object",
+      "properties": {
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "userEmail": { "type": "string", "maxLength": 200 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "staff", "viewer"] },
+        "actionType": { "type": "string" },
+        "module": { "type": "string", "maxLength": 100 },
+        "recordId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["timestamp", "userEmail", "userName", "role", "actionType", "module", "recordId", "details"]
+    },
+    "TrashRecord": {
+      "title": "TrashRecord",
+      "description": "Soft-deleted record stored for Admin undo/restore or permanent purge.",
+      "type": "object",
+      "properties": {
+        "originalCollection": { "type": "string", "maxLength": 64 },
+        "originalId": { "type": "string", "maxLength": 128 },
+        "moduleLabel": { "type": "string", "maxLength": 100 },
+        "recordRef": { "type": "string", "maxLength": 240 },
+        "deletedBy": { "type": "string", "maxLength": 200 },
+        "deletedByName": { "type": "string", "maxLength": 120 },
+        "deletedAt": { "type": "string", "maxLength": 64 },
+        "payload": { "type": "object" }
+      },
+      "required": ["originalCollection", "originalId", "moduleLabel", "recordRef", "deletedBy", "deletedByName", "deletedAt", "payload"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Global portal thresholds and allowed domains config.",
+      "type": "object",
+      "properties": {
+        "allowedDomains": { "type": "array" },
+        "mocOverdueDays": { "type": "number" },
+        "swDiversionTargetPct": { "type": "number" },
+        "swStorageAlertDays": { "type": "number" },
+        "projectName": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["allowedDomains", "mocOverdueDays", "swDiversionTargetPct", "swStorageAlertDays"]
+    },
+    "Incident": {
+      "title": "Incident",
+      "description": "HSE Incident Consolidation Report record (COMPANY, Contractor, 3rd Party; no PAC/PSC/PETRONAS).",
+      "type": "object",
+      "properties": {
+        "no": { "type": "number" },
+        "incidentDate": { "type": "string", "maxLength": 32 },
+        "incidentTime": { "type": "string", "maxLength": 32 },
+        "referenceNumber": { "type": "string", "maxLength": 80 },
+        "fieldAbv": { "type": "string", "maxLength": 60 },
+        "location": { "type": "string", "maxLength": 160 },
+        "locationType": { "type": "string", "maxLength": 80 },
+        "typeOfWork": { "type": "string", "maxLength": 120 },
+        "deadline": { "type": "string", "maxLength": 32 },
+        "submission": { "type": "string", "maxLength": 32 },
+        "directCause": { "type": "string", "maxLength": 160 },
+        "directCauseSubCategory": { "type": "string", "maxLength": 160 },
+        "activityInvolved": { "type": "string", "maxLength": 240 },
+        "executiveSummary": { "type": "string", "maxLength": 2000 },
+        "operationPhase": { "type": "string", "maxLength": 100 },
+        "areaOfIncident": { "type": "string", "maxLength": 120 },
+        "psmRelated": { "type": "string", "enum": ["Yes", "No", "N/A"] },
+        "companyImpacted": { "type": "number" },
+        "contractorImpacted": { "type": "number" },
+        "thirdPartyImpacted": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["no", "incidentDate", "referenceNumber", "location"]
+    },
+    "HsePerformanceRecord": {
+      "title": "HsePerformanceRecord",
+      "description": "HSE Performance consolidated indicator record.",
+      "type": "object",
+      "properties": {
+        "no": { "type": "string", "maxLength": 20 },
+        "category": { "type": "string", "maxLength": 80 },
+        "indicator": { "type": "string", "maxLength": 200 },
+        "subIndicator": { "type": "string", "maxLength": 200 },
+        "company": { "type": "number" },
+        "contractor": { "type": "number" },
+        "total": { "type": "number" },
+        "ytd": { "type": "number" },
+        "targetFrequency": { "type": "string", "maxLength": 120 },
+        "sourceBasis": { "type": "string", "maxLength": 240 },
+        "kpiRefNo": { "type": "string", "maxLength": 40 },
+        "reportingPeriod": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["no", "category", "indicator"]
+    },
+    "KpiDefinition": {
+      "title": "KpiDefinition",
+      "description": "KPI Reference Library entry.",
+      "type": "object",
+      "properties": {
+        "fpsoNo": { "type": "string", "maxLength": 30 },
+        "category": { "type": "string", "maxLength": 80 },
+        "indicator": { "type": "string", "maxLength": 200 },
+        "definition": { "type": "string", "maxLength": 1500 },
+        "targetFrequency": { "type": "string", "maxLength": 120 },
+        "consolidatedNo": { "type": "string", "maxLength": 30 }
+      },
+      "required": ["fpsoNo", "category", "indicator", "definition"]
+    },
+    "LegalRecord": {
+      "title": "LegalRecord",
+      "description": "DRSB-HSE-REG-0001 Legal & Regulatory compliance item.",
+      "type": "object",
+      "properties": {
+        "no": { "type": "string", "maxLength": 30 },
+        "domain": { "type": "string", "maxLength": 60 },
+        "legislationTitle": { "type": "string", "maxLength": 300 },
+        "citation": { "type": "string", "maxLength": 160 },
+        "applicableSection": { "type": "string", "maxLength": 240 },
+        "requirementSummary": { "type": "string", "maxLength": 1500 },
+        "agency": { "type": "string", "maxLength": 120 },
+        "complianceStatus": {
+          "type": "string",
+          "enum": ["Compliant", "Partially Compliant", "Non-Compliant", "Not Applicable", "Pending Review"]
+        },
+        "eocRemarks": { "type": "string", "maxLength": 1000 },
+        "owner": { "type": "string", "maxLength": 120 },
+        "lastReviewDate": { "type": "string", "maxLength": 32 },
+        "nextReviewDate": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["no", "domain", "legislationTitle", "complianceStatus"]
+    },
+    "MocRecord": {
+      "title": "MocRecord",
+      "description": "Management of Change register record.",
+      "type": "object",
+      "properties": {
+        "mocNumber": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "maxLength": 100 },
+        "changeType": { "type": "string", "enum": ["Permanent", "Temporary", "Emergency"] },
+        "area": { "type": "string", "maxLength": 120 },
+        "initiator": { "type": "string", "maxLength": 120 },
+        "reviewer": { "type": "string", "maxLength": 120 },
+        "dateRaised": { "type": "string", "maxLength": 32 },
+        "targetDate": { "type": "string", "maxLength": 32 },
+        "closedDate": { "type": "string", "maxLength": 32 },
+        "status": {
+          "type": "string",
+          "enum": ["Draft", "Under Review", "Approved - Pending Implementation", "Implementing", "Closed", "Rejected"]
+        },
+        "riskLevel": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "remarks": { "type": "string", "maxLength": 1200 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["mocNumber", "title", "category", "changeType", "dateRaised", "status"]
+    },
+    "SwMovement": {
+      "title": "SwMovement",
+      "description": "Scheduled Waste movement ledger row (DOE e-SWIS).",
+      "type": "object",
+      "properties": {
+        "entryNo": { "type": "number" },
+        "date": { "type": "string", "maxLength": 32 },
+        "swCode": { "type": "string", "maxLength": 24 },
+        "movementType": {
+          "type": "string",
+          "enum": ["Generation", "Reduce (Avoided)", "Reuse", "Recycle / Recovery", "Disposal"]
+        },
+        "quantityMt": { "type": "number" },
+        "location": { "type": "string", "maxLength": 140 },
+        "contractor": { "type": "string", "maxLength": 140 },
+        "consignmentNote": { "type": "string", "maxLength": 80 },
+        "remarks": { "type": "string", "maxLength": 800 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["entryNo", "date", "swCode", "movementType", "quantityMt"]
+    },
+    "SwRefData": {
+      "title": "SwRefData",
+      "description": "Malaysia EQ (Scheduled Wastes) Regulations 2005 First Schedule lookup.",
+      "type": "object",
+      "properties": {
+        "swCode": { "type": "string", "maxLength": 24 },
+        "description": { "type": "string", "maxLength": 400 },
+        "typicalSource": { "type": "string", "maxLength": 300 },
+        "hazardClass": { "type": "string", "maxLength": 80 }
+      },
+      "required": ["swCode", "description"]
+    },
+    "LeadingIndicator": {
+      "title": "LeadingIndicator",
+      "description": "SEPAT HSSE Leading Indicator Plan row.",
+      "type": "object",
+      "properties": {
+        "no": { "type": "string", "maxLength": 20 },
+        "category": { "type": "string", "maxLength": 100 },
+        "activity": { "type": "string", "maxLength": 300 },
+        "frequencyTarget": { "type": "string", "maxLength": 120 },
+        "planned": { "type": "number" },
+        "dueToDate": { "type": "number" },
+        "periods": { "type": "object" },
+        "owner": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["no", "category", "activity", "planned", "dueToDate"]
+    },
+    "TrainingRole": {
+      "title": "TrainingRole",
+      "description": "HSE Training Matrix role row.",
+      "type": "object",
+      "properties": {
+        "roleTitle": { "type": "string", "maxLength": 160 },
+        "department": { "type": "string", "maxLength": 100 },
+        "companyType": { "type": "string", "maxLength": 80 },
+        "headcount": { "type": "number" },
+        "completedCount": { "type": "number" },
+        "nearestExpiry": { "type": "string", "maxLength": 32 },
+        "requirements": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["roleTitle", "department", "requirements"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User accounts & roles." },
+    "/settings/{settingId}": { "schema": { "$ref": "#/entities/AppSettings" }, "description": "Global thresholds." },
+    "/activity_logs/{logId}": { "schema": { "$ref": "#/entities/ActivityLog" }, "description": "Admin-only audit trail." },
+    "/trash/{trashId}": { "schema": { "$ref": "#/entities/TrashRecord" }, "description": "Admin-only soft-deleted records." },
+    "/incidents/{incidentId}": { "schema": { "$ref": "#/entities/Incident" }, "description": "HSE Incidents." },
+    "/hse_performance/{perfId}": { "schema": { "$ref": "#/entities/HsePerformanceRecord" }, "description": "HSE Performance KPIs." },
+    "/kpi_definitions/{kpiId}": { "schema": { "$ref": "#/entities/KpiDefinition" }, "description": "KPI Reference Library." },
+    "/legal_register/{legalId}": { "schema": { "$ref": "#/entities/LegalRecord" }, "description": "Legal Register." },
+    "/moc_records/{mocId}": { "schema": { "$ref": "#/entities/MocRecord" }, "description": "MOC Register." },
+    "/sw_movements/{swId}": { "schema": { "$ref": "#/entities/SwMovement" }, "description": "Scheduled Waste Register." },
+    "/sw_ref_data/{refId}": { "schema": { "$ref": "#/entities/SwRefData" }, "description": "SW First Schedule codes." },
+    "/leading_indicators/{indId}": { "schema": { "$ref": "#/entities/LeadingIndicator" }, "description": "Leading Indicators." },
+    "/training_matrix/{roleId}": { "schema": { "$ref": "#/entities/TrainingRole" }, "description": "Training Matrix." }
+  }
+}

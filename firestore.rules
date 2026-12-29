@@ -1,0 +1,447 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Reusable Identity & Domain Primitives
+    // ------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isCompanyDomain() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower().matches('.*@oceanstarelite\\.com$');
+    }
+
+    function isBootstrapAdmin() {
+      return isCompanyDomain() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email.lower() == 'khairumi.kasim@oceanstarelite.com';
+    }
+
+    function userProfilePath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasProfile() {
+      return isCompanyDomain() && exists(userProfilePath(request.auth.uid));
+    }
+
+    function userProfile() {
+      return get(userProfilePath(request.auth.uid)).data;
+    }
+
+    function isApproved() {
+      return isBootstrapAdmin() || (hasProfile() && userProfile().status == 'approved');
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        hasProfile() &&
+        userProfile().status == 'approved' &&
+        userProfile().role == 'admin'
+      );
+    }
+
+    // Admin or Staff can create/update operational documents; ONLY Admin can delete
+    function canEditOperational() {
+      return isAdmin() || (
+        hasProfile() &&
+        userProfile().status == 'approved' &&
+        userProfile().role == 'staff'
+      );
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptNumber(data, field) {
+      return !(field in data) || (data[field] is number && data[field] >= 0 && data[field] <= 1000000000);
+    }
+
+    // ------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // ------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'status']) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'department', 'jobTitle',
+          'role', 'status', 'createdAt', 'updatedAt', 'approvedBy'
+        ]) &&
+        data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+        data.email is string && data.email.lower().matches('.*@oceanstarelite\\.com$') && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120 &&
+        data.role in ['admin', 'staff', 'viewer'] &&
+        data.status in ['pending', 'approved', 'rejected', 'revoked'] &&
+        isOptString(data, 'department', 100) &&
+        isOptString(data, 'jobTitle', 100) &&
+        isOptString(data, 'createdAt', 64) &&
+        isOptString(data, 'updatedAt', 64) &&
+        isOptString(data, 'approvedBy', 200);
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'allowedDomains', 'mocOverdueDays', 'swDiversionTargetPct', 'swStorageAlertDays'
+        ]) &&
+        data.keys().hasOnly([
+          'allowedDomains', 'mocOverdueDays', 'swDiversionTargetPct',
+          'swStorageAlertDays', 'projectName', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.allowedDomains is list && data.allowedDomains.size() > 0 && data.allowedDomains.size() <= 20 &&
+        data.allowedDomains[0] is string &&
+        data.mocOverdueDays is number && data.mocOverdueDays >= 1 && data.mocOverdueDays <= 365 &&
+        data.swDiversionTargetPct is number && data.swDiversionTargetPct >= 0 && data.swDiversionTargetPct <= 100 &&
+        data.swStorageAlertDays is number && data.swStorageAlertDays >= 1 && data.swStorageAlertDays <= 365 &&
+        isOptString(data, 'projectName', 160) &&
+        isOptString(data, 'updatedAt', 64) &&
+        isOptString(data, 'updatedBy', 200);
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['timestamp', 'userEmail', 'userName', 'role', 'actionType', 'module', 'recordId', 'details']) &&
+        data.keys().hasOnly(['timestamp', 'userEmail', 'userName', 'role', 'actionType', 'module', 'recordId', 'details']) &&
+        data.timestamp is string && data.timestamp.size() <= 64 &&
+        data.userEmail is string && data.userEmail.lower().matches('.*@oceanstarelite\\.com$') && data.userEmail.size() <= 200 &&
+        data.userName is string && data.userName.size() <= 120 &&
+        data.role in ['admin', 'staff', 'viewer'] &&
+        data.actionType in [
+          'LOGIN', 'LOGOUT', 'CREATE', 'EDIT', 'BULK_UPLOAD',
+          'DELETE', 'RESTORE', 'PERMANENT_DELETE',
+          'USER_APPROVED', 'ROLE_CHANGED', 'SETTINGS_UPDATED'
+        ] &&
+        data.module is string && data.module.size() <= 100 &&
+        data.recordId is string && data.recordId.size() <= 128 &&
+        data.details is string && data.details.size() <= 1000;
+    }
+
+    function isValidTrash(data) {
+      return data.keys().hasAll([
+          'originalCollection', 'originalId', 'moduleLabel', 'recordRef',
+          'deletedBy', 'deletedByName', 'deletedAt', 'payload'
+        ]) &&
+        data.keys().hasOnly([
+          'originalCollection', 'originalId', 'moduleLabel', 'recordRef',
+          'deletedBy', 'deletedByName', 'deletedAt', 'payload'
+        ]) &&
+        data.originalCollection is string && data.originalCollection.size() <= 64 &&
+        data.originalId is string && data.originalId.size() <= 128 &&
+        data.moduleLabel is string && data.moduleLabel.size() <= 100 &&
+        data.recordRef is string && data.recordRef.size() <= 240 &&
+        data.deletedBy is string && data.deletedBy.size() <= 200 &&
+        data.deletedByName is string && data.deletedByName.size() <= 120 &&
+        data.deletedAt is string && data.deletedAt.size() <= 64 &&
+        data.payload is map;
+    }
+
+    // Incidents — PAC, PSC, and PETRONAS removed; COMPANY added
+    function isValidIncident(data) {
+      return data.keys().hasAll(['no', 'incidentDate', 'referenceNumber', 'location']) &&
+        data.keys().hasOnly([
+          'no', 'incidentDate', 'incidentTime', 'referenceNumber',
+          'fieldAbv', 'location', 'locationType', 'typeOfWork', 'deadline',
+          'submission', 'directCause', 'directCauseSubCategory', 'activityInvolved',
+          'executiveSummary', 'operationPhase', 'areaOfIncident', 'psmRelated',
+          'companyImpacted', 'contractorImpacted', 'thirdPartyImpacted', 'updatedAt'
+        ]) &&
+        data.no is number && data.no >= 0 && data.no <= 1000000 &&
+        data.incidentDate is string && data.incidentDate.size() <= 32 &&
+        data.referenceNumber is string && data.referenceNumber.size() > 0 && data.referenceNumber.size() <= 80 &&
+        data.location is string && data.location.size() <= 160 &&
+        isOptString(data, 'incidentTime', 32) &&
+        isOptString(data, 'fieldAbv', 60) &&
+        isOptString(data, 'locationType', 80) &&
+        isOptString(data, 'typeOfWork', 120) &&
+        isOptString(data, 'deadline', 32) &&
+        isOptString(data, 'submission', 32) &&
+        isOptString(data, 'directCause', 160) &&
+        isOptString(data, 'directCauseSubCategory', 160) &&
+        isOptString(data, 'activityInvolved', 240) &&
+        isOptString(data, 'executiveSummary', 2000) &&
+        isOptString(data, 'operationPhase', 100) &&
+        isOptString(data, 'areaOfIncident', 120) &&
+        (!('psmRelated' in data) || data.psmRelated in ['Yes', 'No', 'N/A']) &&
+        isOptNumber(data, 'companyImpacted') &&
+        isOptNumber(data, 'contractorImpacted') &&
+        isOptNumber(data, 'thirdPartyImpacted') &&
+        isOptString(data, 'updatedAt', 64);
+    }
+
+    function isValidHsePerformance(data) {
+      return data.keys().hasAll(['no', 'category', 'indicator']) &&
+        data.keys().hasOnly([
+          'no', 'category', 'indicator', 'subIndicator', 'company', 'contractor',
+          'total', 'ytd', 'targetFrequency', 'sourceBasis', 'kpiRefNo',
+          'reportingPeriod', 'updatedAt'
+        ]) &&
+        data.no is string && data.no.size() <= 20 &&
+        data.category is string && data.category.size() <= 80 &&
+        data.indicator is string && data.indicator.size() <= 200 &&
+        isOptString(data, 'subIndicator', 200) &&
+        isOptNumber(data, 'company') &&
+        isOptNumber(data, 'contractor') &&
+        isOptNumber(data, 'total') &&
+        isOptNumber(data, 'ytd') &&
+        isOptString(data, 'targetFrequency', 120) &&
+        isOptString(data, 'sourceBasis', 240) &&
+        isOptString(data, 'kpiRefNo', 40) &&
+        isOptString(data, 'reportingPeriod', 32) &&
+        isOptString(data, 'updatedAt', 64);
+    }
+
+    function isValidKpiDefinition(data) {
+      return data.keys().hasAll(['fpsoNo', 'category', 'indicator', 'definition']) &&
+        data.keys().hasOnly(['fpsoNo', 'category', 'indicator', 'definition', 'targetFrequency', 'consolidatedNo']) &&
+        data.fpsoNo is string && data.fpsoNo.size() <= 30 &&
+        data.category is string && data.category.size() <= 80 &&
+        data.indicator is string && data.indicator.size() <= 200 &&
+        data.definition is string && data.definition.size() <= 1500 &&
+        isOptString(data, 'targetFrequency', 120) &&
+        isOptString(data, 'consolidatedNo', 30);
+    }
+
+    function isValidLegalRecord(data) {
+      return data.keys().hasAll(['no', 'domain', 'legislationTitle', 'complianceStatus']) &&
+        data.keys().hasOnly([
+          'no', 'domain', 'legislationTitle', 'citation', 'applicableSection',
+          'requirementSummary', 'agency', 'complianceStatus', 'eocRemarks',
+          'owner', 'lastReviewDate', 'nextReviewDate', 'updatedAt'
+        ]) &&
+        data.no is string && data.no.size() <= 30 &&
+        data.domain is string && data.domain.size() <= 60 &&
+        data.legislationTitle is string && data.legislationTitle.size() <= 300 &&
+        data.complianceStatus in [
+          'Compliant', 'Partially Compliant', 'Non-Compliant', 'Not Applicable', 'Pending Review'
+        ] &&
+        isOptString(data, 'citation', 160) &&
+        isOptString(data, 'applicableSection', 240) &&
+        isOptString(data, 'requirementSummary', 1500) &&
+        isOptString(data, 'agency', 120) &&
+        isOptString(data, 'eocRemarks', 1000) &&
+        isOptString(data, 'owner', 120) &&
+        isOptString(data, 'lastReviewDate', 32) &&
+        isOptString(data, 'nextReviewDate', 32) &&
+        isOptString(data, 'updatedAt', 64);
+    }
+
+    function isValidMocRecord(data) {
+      return data.keys().hasAll(['mocNumber', 'title', 'category', 'changeType', 'dateRaised', 'status']) &&
+        data.keys().hasOnly([
+          'mocNumber', 'title', 'category', 'changeType', 'area', 'initiator',
+          'reviewer', 'dateRaised', 'targetDate', 'closedDate', 'status',
+          'riskLevel', 'remarks', 'updatedAt'
+        ]) &&
+        data.mocNumber is string && data.mocNumber.size() > 0 && data.mocNumber.size() <= 60 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 240 &&
+        data.category is string && data.category.size() <= 100 &&
+        data.changeType in ['Permanent', 'Temporary', 'Emergency'] &&
+        data.dateRaised is string && data.dateRaised.size() <= 32 &&
+        data.status in [
+          'Draft', 'Under Review', 'Approved - Pending Implementation',
+          'Implementing', 'Closed', 'Rejected'
+        ] &&
+        isOptString(data, 'area', 120) &&
+        isOptString(data, 'initiator', 120) &&
+        isOptString(data, 'reviewer', 120) &&
+        isOptString(data, 'targetDate', 32) &&
+        isOptString(data, 'closedDate', 32) &&
+        (!('riskLevel' in data) || data.riskLevel in ['Low', 'Medium', 'High', 'Critical']) &&
+        isOptString(data, 'remarks', 1200) &&
+        isOptString(data, 'updatedAt', 64);
+    }
+
+    function isValidSwMovement(data) {
+      return data.keys().hasAll(['entryNo', 'date', 'swCode', 'movementType', 'quantityMt']) &&
+        data.keys().hasOnly([
+          'entryNo', 'date', 'swCode', 'movementType', 'quantityMt',
+          'location', 'contractor', 'consignmentNote', 'remarks', 'updatedAt'
+        ]) &&
+        data.entryNo is number && data.entryNo >= 0 && data.entryNo <= 1000000 &&
+        data.date is string && data.date.size() <= 32 &&
+        data.swCode is string && data.swCode.size() > 0 && data.swCode.size() <= 24 &&
+        data.movementType in ['Generation', 'Reduce (Avoided)', 'Reuse', 'Recycle / Recovery', 'Disposal'] &&
+        data.quantityMt is number && data.quantityMt >= 0 && data.quantityMt <= 1000000 &&
+        isOptString(data, 'location', 140) &&
+        isOptString(data, 'contractor', 140) &&
+        isOptString(data, 'consignmentNote', 80) &&
+        isOptString(data, 'remarks', 800) &&
+        isOptString(data, 'updatedAt', 64);
+    }
+
+    function isValidSwRefData(data) {
+      return data.keys().hasAll(['swCode', 'description']) &&
+        data.keys().hasOnly(['swCode', 'description', 'typicalSource', 'hazardClass']) &&
+        data.swCode is string && data.swCode.size() > 0 && data.swCode.size() <= 24 &&
+        data.description is string && data.description.size() > 0 && data.description.size() <= 400 &&
+        isOptString(data, 'typicalSource', 300) &&
+        isOptString(data, 'hazardClass', 80);
+    }
+
+    function isValidLeadingIndicator(data) {
+      return data.keys().hasAll(['no', 'category', 'activity', 'planned', 'dueToDate']) &&
+        data.keys().hasOnly([
+          'no', 'category', 'activity', 'frequencyTarget', 'planned',
+          'dueToDate', 'periods', 'owner', 'updatedAt'
+        ]) &&
+        data.no is string && data.no.size() <= 20 &&
+        data.category is string && data.category.size() <= 100 &&
+        data.activity is string && data.activity.size() <= 300 &&
+        data.planned is number && data.planned >= 0 && data.planned <= 100000 &&
+        data.dueToDate is number && data.dueToDate >= 0 && data.dueToDate <= 100000 &&
+        (!('periods' in data) || data.periods is map) &&
+        isOptString(data, 'frequencyTarget', 120) &&
+        isOptString(data, 'owner', 120) &&
+        isOptString(data, 'updatedAt', 64);
+    }
+
+    function isValidTrainingRole(data) {
+      return data.keys().hasAll(['roleTitle', 'department', 'requirements']) &&
+        data.keys().hasOnly([
+          'roleTitle', 'department', 'companyType', 'headcount',
+          'completedCount', 'nearestExpiry', 'requirements', 'updatedAt'
+        ]) &&
+        data.roleTitle is string && data.roleTitle.size() > 0 && data.roleTitle.size() <= 160 &&
+        data.department is string && data.department.size() <= 100 &&
+        data.requirements is map &&
+        isOptString(data, 'companyType', 80) &&
+        isOptNumber(data, 'headcount') &&
+        isOptNumber(data, 'completedCount') &&
+        isOptString(data, 'nearestExpiry', 32) &&
+        isOptString(data, 'updatedAt', 64);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection Rules
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isCompanyDomain() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isCompanyDomain() && request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().email.lower() == request.auth.token.email.lower() && (
+          (incoming().role == 'staff' && incoming().status == 'pending') ||
+          (isBootstrapAdmin() && incoming().role == 'admin' && incoming().status == 'approved')
+        );
+      allow update: if isValidId(userId) && isCompanyDomain() && isValidUserProfile(incoming()) && (
+        isAdmin() || (
+          request.auth.uid == userId &&
+          incoming().uid == existing().uid &&
+          incoming().email == existing().email &&
+          incoming().role == existing().role &&
+          incoming().status == existing().status &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'jobTitle', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Admin-only settings write; approved users read thresholds
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isApproved();
+      allow list: if isApproved();
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidSettings(incoming());
+      allow delete: if false;
+    }
+
+    // Activity & Login Logs: approved users may append their own events; ONLY Admin can read
+    match /activity_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId) && isCompanyDomain() && isValidActivityLog(incoming()) &&
+        incoming().userEmail.lower() == request.auth.token.email.lower();
+      allow update, delete: if false;
+    }
+
+    // Soft-Delete Trash / Undo: strictly Admin-only
+    match /trash/{trashId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isValidId(trashId) && isAdmin() && isValidTrash(incoming());
+      allow delete: if isValidId(trashId) && isAdmin();
+    }
+
+    // All 7 Operational Modules: Approved read, Admin/Staff create+update, STRICTLY Admin-only delete
+    match /incidents/{incidentId} {
+      allow get: if isValidId(incidentId) && isApproved();
+      allow list: if isApproved();
+      allow create, update: if isValidId(incidentId) && canEditOperational() && isValidIncident(incoming());
+      allow delete: if isValidId(incidentId) && isAdmin();
+    }
+
+    match /hse_performance/{perfId} {
+      allow get: if isValidId(perfId) && isApproved();
+      allow list: if isApproved();
+      allow create, update: if isValidId(perfId) && canEditOperational() && isValidHsePerformance(incoming());
+      allow delete: if isValidId(perfId) && isAdmin();
+    }
+
+    match /kpi_definitions/{kpiId} {
+      allow get: if isValidId(kpiId) && isApproved();
+      allow list: if isApproved();
+      allow create, update: if isValidId(kpiId) && canEditOperational() && isValidKpiDefinition(incoming());
+      allow delete: if isValidId(kpiId) && isAdmin();
+    }
+
+    match /legal_register/{legalId} {
+      allow get: if isValidId(legalId) && isApproved();
+      allow list: if isApproved();
+      allow create, update: if isValidId(legalId) && canEditOperational() && isValidLegalRecord(incoming());
+      allow delete: if isValidId(legalId) && isAdmin();
+    }
+
+    match /moc_records/{mocId} {
+      allow get: if isValidId(mocId) && isApproved();
+      allow list: if isApproved();
+      allow create, update: if isValidId(mocId) && canEditOperational() && isValidMocRecord(incoming());
+      allow delete: if isValidId(mocId) && isAdmin();
+    }
+
+    match /sw_movements/{swId} {
+      allow get: if isValidId(swId) && isApproved();
+      allow list: if isApproved();
+      allow create, update: if isValidId(swId) && canEditOperational() && isValidSwMovement(incoming());
+      allow delete: if isValidId(swId) && isAdmin();
+    }
+
+    match /sw_ref_data/{refId} {
+      allow get: if isValidId(refId) && isApproved();
+      allow list: if isApproved();
+      allow create, update: if isValidId(refId) && canEditOperational() && isValidSwRefData(incoming());
+      allow delete: if isValidId(refId) && isAdmin();
+    }
+
+    match /leading_indicators/{indId} {
+      allow get: if isValidId(indId) && isApproved();
+      allow list: if isApproved();
+      allow create, update: if isValidId(indId) && canEditOperational() && isValidLeadingIndicator(incoming());
+      allow delete: if isValidId(indId) && isAdmin();
+    }
+
+    match /training_matrix/{roleId} {
+      allow get: if isValidId(roleId) && isApproved();
+      allow list: if isApproved();
+      allow create, update: if isValidId(roleId) && canEditOperational() && isValidTrainingRole(incoming());
+      allow delete: if isValidId(roleId) && isAdmin();
+    }
+  }
+}

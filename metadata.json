@@ -1,0 +1,6 @@
+{
+  "name": "rumi-ose-hsse.com",
+  "description": "OSE SEPAT Integrated Redevelopment Project — Enterprise HSSE Management & Analytics Portal digitizing 6 core HSE workbooks with Firebase Auth, Firestore, and RBAC.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
