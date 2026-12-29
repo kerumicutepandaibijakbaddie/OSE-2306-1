@@ -21,7 +21,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
         aria-hidden="true"
       />
 
-      <main className="relative z-10 w-full max-w-xl rounded-xl border border-white/10 bg-[#0F223A]/85 p-10 text-center shadow-2xl backdrop-blur-sm sm:p-14">
+      <main className="relative z-10 w-full max-w-2xl rounded-xl border border-white/10 bg-[#0F223A]/85 p-10 text-center shadow-2xl backdrop-blur-sm sm:p-14">
         <div className="mx-auto inline-flex items-center justify-center rounded-lg bg-white px-5 py-3 shadow-sm">
           <img
             src={COMPANY_LOGO_URL}
@@ -31,7 +31,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
           />
         </div>
 
-        <h1 className="mt-8 text-2xl font-semibold tracking-tight text-white [text-wrap:balance] sm:text-3xl">
+        <h1 className="mt-8 text-xl font-semibold leading-snug tracking-tight text-white [text-wrap:balance] sm:text-2xl">
           {PROJECT_TITLE}
         </h1>
         <p className="mt-2 text-sm font-medium tracking-wide text-sky-400">

@@ -47,7 +47,7 @@ export const CompanyLogo: React.FC<CompanyLogoProps> = ({
                 isDark ? 'text-slate-400' : 'text-slate-500'
               }`}
             >
-              OSE SEPAT · HSSE Portal
+              OSE HSSE · FPSO SEPAT
             </div>
           )}
         </div>

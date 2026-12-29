@@ -1,7 +1,8 @@
 import type { AppSettings, LegalDomain, NavModuleId, SwRefDataRecord, TrainingCode } from './types';
 
 export const APP_NAME = 'rumi-ose-hsse.com';
-export const PROJECT_TITLE = 'OSE SEPAT Integrated Redevelopment Project';
+export const PROJECT_TITLE =
+  'OSE HSSE FPSO SEPAT INTEGRATED REDEVELOPMENT, OPERATION AND MAINTENANCE';
 export const PROJECT_SUBTITLE = 'HSSE Management & Analytics Portal';
 export const LEGAL_DOC_REF = 'DRSB-HSE-REG-0001';
 export const LEGAL_DOC_REV = 'Rev 0 · Year 2026';

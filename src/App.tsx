@@ -379,7 +379,7 @@ function PortalRoot() {
           'LOGIN',
           'Auth',
           profile.uid,
-          `Signed in to OSE SEPAT HSSE Portal (${profile.email})`,
+          `Signed in to OSE HSSE FPSO SEPAT Portal (${profile.email})`,
           profile,
         );
       }
@@ -445,13 +445,13 @@ function PortalRoot() {
         actionType: 'LOGIN',
         module: 'Auth',
         recordId: previewAdmin.uid,
-        details: 'Entered local preview session with sample OSE SEPAT data.',
+        details: 'Entered local preview session with sample OSE HSSE FPSO SEPAT data.',
       },
     ]);
     setTrashItems([]);
     setActiveModule('overview');
     pushPath(MODULE_ROUTES.overview, true);
-    showToast('Entered local Preview Mode with sample OSE SEPAT data.', 'info');
+    showToast('Entered local Preview Mode with sample OSE HSSE FPSO SEPAT data.', 'info');
   }, [pushPath, showToast]);
 
   const handleSignOut = async () => {
@@ -912,9 +912,9 @@ function PortalRoot() {
         'BULK_UPLOAD',
         'Admin & Settings',
         'seed_demo',
-        'Loaded sample OSE SEPAT demo dataset across all 7 modules',
+        'Loaded sample OSE HSSE FPSO SEPAT demo dataset across all 7 modules',
       );
-      showToast('Sample OSE SEPAT demo dataset loaded across all 7 modules.');
+      showToast('Sample OSE HSSE FPSO SEPAT demo dataset loaded across all 7 modules.');
     } catch (err) {
       showToast('Failed to seed demo data. Check Firestore security rules.', 'error');
       console.error(err);

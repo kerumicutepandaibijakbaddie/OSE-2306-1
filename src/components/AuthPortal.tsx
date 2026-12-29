@@ -127,7 +127,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
               </h1>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
                 {isRejected
-                  ? 'Your access to the OSE SEPAT HSSE Management Portal is currently inactive. Please contact khairumi.kasim@oceanstarelite.com to request reactivation.'
+                  ? 'Your access to the OSE HSSE FPSO SEPAT Management Portal is currently inactive. Please contact khairumi.kasim@oceanstarelite.com to request reactivation.'
                   : 'Your @oceanstarelite.com account registration has been received. Your account defaults to Staff role and must be approved by the Administrator (khairumi.kasim@oceanstarelite.com) before accessing dashboards.'}
               </p>
             </div>

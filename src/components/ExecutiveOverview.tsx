@@ -30,6 +30,7 @@ import {
   computeSwSummaryForMonth,
   computeTrainingSummary,
 } from '../lib/calculations';
+import { PROJECT_TITLE } from '../lib/constants';
 import type {
   AppSettings,
   HsePerformanceRecord,
@@ -175,7 +176,7 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
             Executive HSSE Overview
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            OSE SEPAT Integrated Redevelopment Project · Consolidated view across 7 HSSE modules
+            {PROJECT_TITLE} · Consolidated view across 7 HSSE modules
           </p>
         </div>
         {isEmpty && isAdmin && onSeedDemo && (

@@ -20,6 +20,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { PROJECT_TITLE } from '../lib/constants';
 import type { NavModuleId, UserProfile } from '../lib/types';
 import { CompanyLogo } from './CompanyLogo';
 
@@ -228,8 +229,8 @@ export const AppShell: React.FC<AppShellProps> = ({
             </button>
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-slate-900">{currentTitle}</div>
-              <div className="hidden truncate text-[11px] text-slate-500 sm:block">
-                OSE SEPAT Integrated Redevelopment Project
+              <div className="hidden truncate text-[11px] text-slate-500 sm:block" title={PROJECT_TITLE}>
+                {PROJECT_TITLE}
               </div>
             </div>
           </div>

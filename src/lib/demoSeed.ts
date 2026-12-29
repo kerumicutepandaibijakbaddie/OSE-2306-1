@@ -178,7 +178,7 @@ export const SEED_KPI_DEFS: KpiDefinitionRecord[] = [
     fpsoNo: 'FPSO-01',
     category: 'General',
     indicator: 'Total Man-hours Worked',
-    definition: 'Total direct and contractor exposure hours across offshore platform, marine vessels, and onshore fabrication yards for OSE SEPAT.',
+    definition: 'Total direct and contractor exposure hours across offshore platform, marine vessels, and onshore fabrication yards for OSE HSSE FPSO SEPAT.',
     targetFrequency: 'Monthly cumulative',
     consolidatedNo: '1.1',
   },
