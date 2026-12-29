@@ -126,6 +126,7 @@ function isBootstrapAdminEmail(email: string | null | undefined): boolean {
 function PortalRoot() {
   const { showToast } = useToast();
   const loggedLoginSessionRef = useRef<string | null>(null);
+  const isRegisteringRef = useRef(false);
 
   const [authReady, setAuthReady] = useState(false);
   const [fbUser, setFbUser] = useState<User | null>(null);
@@ -167,7 +168,7 @@ function PortalRoot() {
 
   const navigateToModule = useCallback(
     (mod: NavModuleId) => {
-      if (ADMIN_ONLY_MODULES.includes(mod) && profile?.role !== 'admin') {
+      if (ADMIN_ONLY_MODULES.includes(mod) && (previewMode || profile?.role !== 'admin')) {
         setActiveModule('overview');
         pushPath(MODULE_ROUTES.overview, true);
         return;
@@ -175,7 +176,7 @@ function PortalRoot() {
       setActiveModule(mod);
       pushPath(MODULE_ROUTES[mod]);
     },
-    [profile?.role, pushPath],
+    [previewMode, profile?.role, pushPath],
   );
 
   // Sync browser back/forward navigation
@@ -193,11 +194,11 @@ function PortalRoot() {
   // Admin-only route guard
   useEffect(() => {
     if (!profile || profile.status !== 'approved') return;
-    if (ADMIN_ONLY_MODULES.includes(activeModule) && profile.role !== 'admin') {
+    if (ADMIN_ONLY_MODULES.includes(activeModule) && (previewMode || profile.role !== 'admin')) {
       setActiveModule('overview');
       pushPath(MODULE_ROUTES.overview, true);
     }
-  }, [profile, activeModule, pushPath]);
+  }, [profile, previewMode, activeModule, pushPath]);
 
   useEffect(() => {
     void testConnection();
@@ -225,7 +226,7 @@ function PortalRoot() {
       if (!actor) return;
       const entry: ActivityLogRecord = {
         timestamp: new Date().toISOString(),
-        userEmail: actor.email,
+        userEmail: (actor.email || '').trim().toLowerCase(),
         userName: actor.displayName,
         role: actor.role,
         actionType,
@@ -233,10 +234,7 @@ function PortalRoot() {
         recordId,
         details,
       };
-      if (previewMode) {
-        setActivityLogs((prev) => [{ ...entry, id: `prev_log_${Date.now()}_${Math.random()}` }, ...prev]);
-        return;
-      }
+      if (previewMode) return;
       try {
         await addDoc(collection(db, 'activity_logs'), entry);
         if (actor.role === 'admin') {
@@ -270,6 +268,7 @@ function PortalRoot() {
           if (isOwnerEmail && (data.role !== 'admin' || data.status !== 'approved')) {
             const promoted: UserProfile = {
               ...data,
+              email: (user.email || data.email).toLowerCase(),
               role: 'admin',
               status: 'approved',
               updatedAt: now,
@@ -281,6 +280,10 @@ function PortalRoot() {
             setProfile(data);
           }
         } else {
+          // Wait briefly if AuthPortal is actively submitting registration with full profile details
+          if (isRegisteringRef.current) {
+            return;
+          }
           const created: UserProfile = {
             uid: user.uid,
             email: (user.email || '').toLowerCase(),
@@ -296,7 +299,11 @@ function PortalRoot() {
           setProfile(created);
         }
       } catch (err) {
-        handleFirestoreError(err, OperationType.GET, `users/${user.uid}`);
+        console.error('Failed to load user profile:', err);
+        showToast(
+          'Unable to load your profile from Firestore. Please confirm your firestore.rules are published and try again.',
+          'error',
+        );
       } finally {
         setProfileLoading(false);
       }
@@ -309,6 +316,7 @@ function PortalRoot() {
       setFbUser(user);
       setAuthReady(true);
       if (user) {
+        setPreviewMode(false);
         void loadUserProfile(user);
       } else {
         loggedLoginSessionRef.current = null;
@@ -370,41 +378,48 @@ function PortalRoot() {
     [fetchCollection],
   );
 
+  // Load Firestore data once per authenticated session (no re-fetch on tab switches)
+  useEffect(() => {
+    if (!profile || profile.status !== 'approved' || previewMode) return;
+    void loadAllPortalData(profile);
+    if (loggedLoginSessionRef.current !== profile.uid) {
+      loggedLoginSessionRef.current = profile.uid;
+      void logActivity(
+        'LOGIN',
+        'Auth',
+        profile.uid,
+        `Signed in to OSE HSSE FPSO SEPAT Portal (${profile.email})`,
+        profile,
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.uid, profile?.status, profile?.role, previewMode]);
+
+  // Redirect signed-in approved users away from / or /login
   useEffect(() => {
     if (profile && profile.status === 'approved' && !previewMode) {
-      void loadAllPortalData(profile);
-      if (loggedLoginSessionRef.current !== profile.uid) {
-        loggedLoginSessionRef.current = profile.uid;
-        void logActivity(
-          'LOGIN',
-          'Auth',
-          profile.uid,
-          `Signed in to OSE HSSE FPSO SEPAT Portal (${profile.email})`,
-          profile,
-        );
-      }
       if (pathname === '/' || pathname === '/login') {
         setActiveModule('overview');
         pushPath(MODULE_ROUTES.overview, true);
       }
     }
-  }, [profile, previewMode, loadAllPortalData, logActivity, pathname, pushPath]);
+  }, [profile, previewMode, pathname, pushPath]);
 
   const enterPreviewMode = useCallback(() => {
     const ts = new Date().toISOString();
-    const previewAdmin: UserProfile = {
-      uid: 'preview-admin',
-      email: 'khairumi.kasim@oceanstarelite.com',
-      displayName: 'Khairumi Kasim (Preview)',
-      department: 'HSE',
-      jobTitle: 'Portal Administrator',
-      role: 'admin',
+    const previewViewer: UserProfile = {
+      uid: 'preview-viewer',
+      email: 'guest.preview@oceanstarelite.com',
+      displayName: 'Read-Only Preview',
+      department: 'Preview',
+      jobTitle: 'Guest Viewer (Read-Only)',
+      role: 'viewer',
       status: 'approved',
       createdAt: ts,
       updatedAt: ts,
     };
     setPreviewMode(true);
-    setProfile(previewAdmin);
+    setProfile(previewViewer);
     setIncidents(SEED_INCIDENTS.map((r, i) => ({ ...r, id: `prev_inc_${i + 1}` })));
     setPerformance(SEED_PERFORMANCE.map((r, i) => ({ ...r, id: `prev_perf_${i + 1}` })));
     setKpiDefs(SEED_KPI_DEFS.map((r, i) => ({ ...r, id: `prev_kpi_${i + 1}` })));
@@ -414,69 +429,49 @@ function PortalRoot() {
     setSwRefData(DEFAULT_SW_REF_DATA.map((r, i) => ({ ...r, id: `prev_ref_${i + 1}` })));
     setLeading(SEED_LEADING.map((r, i) => ({ ...r, id: `prev_lead_${i + 1}` })));
     setTraining(SEED_TRAINING.map((r, i) => ({ ...r, id: `prev_role_${i + 1}` })));
-    setAllUsers([
-      previewAdmin,
-      {
-        uid: 'preview-staff',
-        email: 'hse.officer@oceanstarelite.com',
-        displayName: 'Hafiz Rahman',
-        department: 'HSE',
-        jobTitle: 'Safety & Health Officer',
-        role: 'staff',
-        status: 'approved',
-      },
-      {
-        uid: 'preview-pending',
-        email: 'new.engineer@oceanstarelite.com',
-        displayName: 'Aina Suraya',
-        department: 'Operations',
-        jobTitle: 'Process Engineer',
-        role: 'staff',
-        status: 'pending',
-      },
-    ]);
-    setActivityLogs([
-      {
-        id: 'prev_log_1',
-        timestamp: ts,
-        userEmail: previewAdmin.email,
-        userName: previewAdmin.displayName,
-        role: 'admin',
-        actionType: 'LOGIN',
-        module: 'Auth',
-        recordId: previewAdmin.uid,
-        details: 'Entered local preview session with sample OSE HSSE FPSO SEPAT data.',
-      },
-    ]);
+    setAllUsers([]);
+    setActivityLogs([]);
     setTrashItems([]);
     setActiveModule('overview');
     pushPath(MODULE_ROUTES.overview, true);
-    showToast('Entered local Preview Mode with sample OSE HSSE FPSO SEPAT data.', 'info');
+    showToast(
+      'Entered Read-Only Preview Mode. Sign in or register to edit, upload, or save records.',
+      'info',
+    );
   }, [pushPath, showToast]);
 
+  const clearPreviewState = useCallback(() => {
+    setPreviewMode(false);
+    setProfile(null);
+    setAllUsers([]);
+    setActivityLogs([]);
+    setTrashItems([]);
+    setIncidents([]);
+    setPerformance([]);
+    setKpiDefs([]);
+    setLegal([]);
+    setMocRecords([]);
+    setSwMovements([]);
+    setLeading([]);
+    setTraining([]);
+    setActiveModule('overview');
+  }, []);
+
+  const exitPreviewToLogin = useCallback(() => {
+    clearPreviewState();
+    pushPath('/login', true);
+  }, [clearPreviewState, pushPath]);
+
   const handleSignOut = async () => {
+    if (previewMode) {
+      clearPreviewState();
+      pushPath('/', true);
+      return;
+    }
     if (profile) {
       await logActivity('LOGOUT', 'Auth', profile.uid, `Signed out (${profile.email})`);
     }
     loggedLoginSessionRef.current = null;
-    if (previewMode) {
-      setPreviewMode(false);
-      setProfile(null);
-      setAllUsers([]);
-      setActivityLogs([]);
-      setTrashItems([]);
-      setIncidents([]);
-      setPerformance([]);
-      setKpiDefs([]);
-      setLegal([]);
-      setMocRecords([]);
-      setSwMovements([]);
-      setLeading([]);
-      setTraining([]);
-      setActiveModule('overview');
-      pushPath('/', true);
-      return;
-    }
     await fbSignOut(auth);
     setActiveModule('overview');
     pushPath('/', true);
@@ -519,81 +514,6 @@ function PortalRoot() {
     [fetchCollection],
   );
 
-  // Local state helpers for Preview Mode
-  const applyLocalUpsert = <T extends object>(
-    colName: string,
-    payload: T,
-    id: string | undefined,
-  ) => {
-    const newId = id || `prev_${colName}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const entry = { ...(payload as Record<string, unknown>), id: newId };
-    const merge = (prev: any[]) =>
-      id ? prev.map((row) => (row.id === id ? entry : row)) : [...prev, entry];
-
-    switch (colName) {
-      case 'incidents':
-        setIncidents(merge);
-        break;
-      case 'hse_performance':
-        setPerformance(merge);
-        break;
-      case 'kpi_definitions':
-        setKpiDefs(merge);
-        break;
-      case 'legal_register':
-        setLegal(merge);
-        break;
-      case 'moc_records':
-        setMocRecords(merge);
-        break;
-      case 'sw_movements':
-        setSwMovements(merge);
-        break;
-      case 'sw_ref_data':
-        setSwRefData(merge);
-        break;
-      case 'leading_indicators':
-        setLeading(merge);
-        break;
-      case 'training_matrix':
-        setTraining(merge);
-        break;
-    }
-  };
-
-  const applyLocalDelete = (colName: string, id: string) => {
-    const drop = (prev: any[]) => prev.filter((row) => row.id !== id);
-    switch (colName) {
-      case 'incidents':
-        setIncidents(drop);
-        break;
-      case 'hse_performance':
-        setPerformance(drop);
-        break;
-      case 'kpi_definitions':
-        setKpiDefs(drop);
-        break;
-      case 'legal_register':
-        setLegal(drop);
-        break;
-      case 'moc_records':
-        setMocRecords(drop);
-        break;
-      case 'sw_movements':
-        setSwMovements(drop);
-        break;
-      case 'sw_ref_data':
-        setSwRefData(drop);
-        break;
-      case 'leading_indicators':
-        setLeading(drop);
-        break;
-      case 'training_matrix':
-        setTraining(drop);
-        break;
-    }
-  };
-
   const findLocalRecord = (colName: string, id: string): Record<string, unknown> | undefined => {
     const listMap: Record<string, Array<{ id?: string }>> = {
       incidents,
@@ -609,25 +529,30 @@ function PortalRoot() {
     return listMap[colName]?.find((r) => r.id === id) as Record<string, unknown> | undefined;
   };
 
+  const guardPreviewReadOnly = useCallback((): boolean => {
+    if (previewMode) {
+      showToast(
+        'Preview mode is read-only. Please sign in or register with @oceanstarelite.com to make changes.',
+        'info',
+      );
+      return true;
+    }
+    return false;
+  }, [previewMode, showToast]);
+
   const saveRecord = async <T extends object>(
     colName: string,
     payload: T,
     id: string | undefined,
     moduleLabel: string,
   ) => {
-    const clean = stripUndefined(payload as Record<string, unknown>);
-    const refLabel = getRecordRefLabel(colName, clean, id || 'new');
-    if (previewMode) {
-      applyLocalUpsert(colName, clean, id);
-      await logActivity(
-        id ? 'EDIT' : 'CREATE',
-        moduleLabel,
-        id || refLabel,
-        `${id ? 'Updated' : 'Created'} ${refLabel} (preview)`,
-      );
-      showToast(`${moduleLabel} ${id ? 'updated' : 'added'} (preview only).`);
+    if (guardPreviewReadOnly()) return;
+    if (!profile || (profile.role !== 'admin' && profile.role !== 'staff')) {
+      showToast('You do not have permission to modify records.', 'error');
       return;
     }
+    const clean = stripUndefined(payload as Record<string, unknown>);
+    const refLabel = getRecordRefLabel(colName, clean, id || 'new');
     try {
       let targetId = id || '';
       if (id) {
@@ -656,18 +581,12 @@ function PortalRoot() {
     rows: T[],
     moduleLabel: string,
   ) => {
-    if (rows.length === 0) return;
-    if (previewMode) {
-      rows.forEach((row) => applyLocalUpsert(colName, stripUndefined(row as Record<string, unknown>), undefined));
-      await logActivity(
-        'BULK_UPLOAD',
-        moduleLabel,
-        `batch_${rows.length}`,
-        `Imported ${rows.length} record(s) from Excel spreadsheet (preview)`,
-      );
-      showToast(`Imported ${rows.length} ${moduleLabel} record(s) (preview only).`);
+    if (guardPreviewReadOnly()) return;
+    if (!profile || (profile.role !== 'admin' && profile.role !== 'staff')) {
+      showToast('You do not have permission to bulk upload records.', 'error');
       return;
     }
+    if (rows.length === 0) return;
     try {
       for (let i = 0; i < rows.length; i += BATCH_CHUNK_SIZE) {
         const chunk = rows.slice(i, i + BATCH_CHUNK_SIZE);
@@ -695,22 +614,9 @@ function PortalRoot() {
 
   const restoreFromTrash = useCallback(
     async (item: TrashRecord) => {
+      if (guardPreviewReadOnly()) return;
       if (!profile || profile.role !== 'admin') return;
       const cleanPayload = stripUndefined(item.payload || {});
-      if (previewMode) {
-        applyLocalUpsert(item.originalCollection, cleanPayload, item.originalId);
-        setTrashItems((prev) =>
-          prev.filter((t) => (t.id || t.originalId) !== (item.id || item.originalId)),
-        );
-        await logActivity(
-          'RESTORE',
-          item.moduleLabel,
-          item.originalId,
-          `Restored "${item.recordRef}" from Trash (preview)`,
-        );
-        showToast(`Restored "${item.recordRef}" to ${item.moduleLabel}.`);
-        return;
-      }
       try {
         await setDoc(doc(db, item.originalCollection, item.originalId), cleanPayload);
         if (item.id) {
@@ -732,10 +638,11 @@ function PortalRoot() {
         handleFirestoreError(err, OperationType.WRITE, item.originalCollection);
       }
     },
-    [profile, previewMode, logActivity, showToast, refreshCollectionByName, fetchCollection],
+    [guardPreviewReadOnly, profile, logActivity, showToast, refreshCollectionByName, fetchCollection],
   );
 
   const softDeleteRecord = async (colName: string, id: string, moduleLabel: string) => {
+    if (guardPreviewReadOnly()) return;
     if (!profile || profile.role !== 'admin') {
       showToast('Only Administrators can delete records.', 'error');
       return;
@@ -748,24 +655,11 @@ function PortalRoot() {
       originalId: id,
       moduleLabel,
       recordRef,
-      deletedBy: profile.email,
+      deletedBy: profile.email.toLowerCase(),
       deletedByName: profile.displayName,
       deletedAt: new Date().toISOString(),
       payload: cleanPayload,
     };
-
-    if (previewMode) {
-      const localTrashId = `prev_trash_${Date.now()}`;
-      const savedTrash = { ...trashEntry, id: localTrashId };
-      applyLocalDelete(colName, id);
-      setTrashItems((prev) => [savedTrash, ...prev]);
-      await logActivity('DELETE', moduleLabel, id, `Moved "${recordRef}" to Trash (preview)`);
-      showToast(`Moved "${recordRef}" to Trash.`, 'info', {
-        label: 'Undo',
-        onClick: () => restoreFromTrash(savedTrash),
-      });
-      return;
-    }
 
     try {
       const trashRef = await addDoc(collection(db, 'trash'), trashEntry);
@@ -787,20 +681,8 @@ function PortalRoot() {
   };
 
   const permanentlyDeleteTrash = async (item: TrashRecord) => {
+    if (guardPreviewReadOnly()) return;
     if (!profile || profile.role !== 'admin') return;
-    if (previewMode) {
-      setTrashItems((prev) =>
-        prev.filter((t) => (t.id || t.originalId) !== (item.id || item.originalId)),
-      );
-      await logActivity(
-        'PERMANENT_DELETE',
-        item.moduleLabel,
-        item.originalId,
-        `Permanently purged "${item.recordRef}" from Trash (preview)`,
-      );
-      showToast(`Permanently deleted "${item.recordRef}".`);
-      return;
-    }
     try {
       if (item.id) {
         await deleteDoc(doc(db, 'trash', item.id));
@@ -820,18 +702,14 @@ function PortalRoot() {
   };
 
   const handleUpdateSettings = async (partial: Partial<AppSettings>) => {
+    if (guardPreviewReadOnly()) return;
+    if (!profile || profile.role !== 'admin') return;
     const next: AppSettings = {
       ...settings,
       ...partial,
       updatedAt: new Date().toISOString(),
-      updatedBy: profile?.email || '',
+      updatedBy: profile.email.toLowerCase(),
     };
-    if (previewMode) {
-      setSettings(next);
-      await logActivity('SETTINGS_UPDATED', 'Admin Settings', 'app', 'Updated portal settings (preview)');
-      showToast('Portal settings updated (preview only).');
-      return;
-    }
     try {
       await setDoc(doc(db, 'settings', 'app'), next);
       setSettings(next);
@@ -852,6 +730,8 @@ function PortalRoot() {
     uid: string,
     patch: { role?: UserRole; status?: UserStatus },
   ) => {
+    if (guardPreviewReadOnly()) return;
+    if (!profile || profile.role !== 'admin') return;
     const target = allUsers.find((u) => u.uid === uid);
     const targetEmail = target?.email || uid;
     const actionType: ActivityActionType =
@@ -863,24 +743,13 @@ function PortalRoot() {
       .filter(Boolean)
       .join(', ');
 
-    if (previewMode) {
-      setAllUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, ...patch } : u)));
-      await logActivity(
-        actionType,
-        'Admin & Settings',
-        uid,
-        `Updated ${targetEmail}: ${detailParts} (preview)`,
-      );
-      showToast('User access updated (preview only).');
-      return;
-    }
     try {
       const updatePayload: Record<string, unknown> = {
         ...patch,
         updatedAt: new Date().toISOString(),
       };
       if (patch.status === 'approved') {
-        updatePayload.approvedBy = profile?.email || '';
+        updatePayload.approvedBy = profile.email.toLowerCase();
       }
       await updateDoc(doc(db, 'users', uid), updatePayload);
       const updatedList = await fetchCollection<UserProfile>('users');
@@ -899,11 +768,8 @@ function PortalRoot() {
   };
 
   const handleSeedDemo = async () => {
+    if (guardPreviewReadOnly()) return;
     if (!profile || profile.role !== 'admin') return;
-    if (previewMode) {
-      enterPreviewMode();
-      return;
-    }
     setSeeding(true);
     try {
       await seedDemoDataToFirestore();
@@ -946,6 +812,17 @@ function PortalRoot() {
           profile={null}
           onBackHome={() => pushPath('/')}
           onEnterPreview={enterPreviewMode}
+          onRegisterStart={() => {
+            isRegisteringRef.current = true;
+          }}
+          onRegisterSuccess={(created) => {
+            isRegisteringRef.current = false;
+            setProfile(created);
+            setProfileLoading(false);
+          }}
+          onRegisterError={() => {
+            isRegisteringRef.current = false;
+          }}
         />
       );
     }
@@ -977,8 +854,8 @@ function PortalRoot() {
     );
   }
 
-  const isAdmin = profile.role === 'admin';
-  const canEdit = isAdmin || profile.role === 'staff';
+  const isAdmin = !previewMode && profile.role === 'admin';
+  const canEdit = !previewMode && (isAdmin || profile.role === 'staff');
   const pendingCount = allUsers.filter((u) => u.status === 'pending').length;
 
   return (
@@ -988,9 +865,13 @@ function PortalRoot() {
       user={profile}
       pendingCount={pendingCount}
       trashCount={trashItems.length}
+      previewMode={previewMode}
+      onExitPreviewToLogin={exitPreviewToLogin}
       globalSearch={globalSearch}
       onGlobalSearchChange={setGlobalSearch}
-      onQuickAdd={() => setQuickAddOpen(true)}
+      onQuickAdd={() => {
+        if (!guardPreviewReadOnly()) setQuickAddOpen(true);
+      }}
       onSignOut={() => void handleSignOut()}
     >
       {activeModule === 'overview' && (

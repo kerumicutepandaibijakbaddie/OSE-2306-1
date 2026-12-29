@@ -30,6 +30,8 @@ interface AppShellProps {
   user: UserProfile;
   pendingCount: number;
   trashCount?: number;
+  previewMode?: boolean;
+  onExitPreviewToLogin?: () => void;
   globalSearch: string;
   onGlobalSearchChange: (v: string) => void;
   onQuickAdd: () => void;
@@ -63,6 +65,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   user,
   pendingCount,
   trashCount = 0,
+  previewMode = false,
+  onExitPreviewToLogin,
   globalSearch,
   onGlobalSearchChange,
   onQuickAdd,
@@ -71,8 +75,8 @@ export const AppShell: React.FC<AppShellProps> = ({
 }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const isAdmin = user.role === 'admin';
-  const canEdit = user.role === 'admin' || user.role === 'staff';
+  const isAdmin = !previewMode && user.role === 'admin';
+  const canEdit = !previewMode && (user.role === 'admin' || user.role === 'staff');
 
   const visibleNav = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
   const currentTitle =
@@ -149,7 +153,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             className="flex w-full items-center justify-center gap-2 rounded-md border border-white/15 px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
           >
             <LogOut className="h-3.5 w-3.5 shrink-0" />
-            {!collapsed && <span>Sign Out</span>}
+            {!collapsed && <span>{previewMode ? 'Exit Preview' : 'Sign Out'}</span>}
           </button>
         </div>
       </aside>
@@ -283,6 +287,25 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           </div>
         </header>
+
+        {previewMode && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 lg:px-6">
+            <span>
+              <strong>Read-Only Preview Mode:</strong> Viewing sample data only. Log in or register
+              with an <span className="font-medium">@oceanstarelite.com</span> account to edit,
+              upload Excel files, or save records.
+            </span>
+            {onExitPreviewToLogin && (
+              <button
+                type="button"
+                onClick={onExitPreviewToLogin}
+                className="shrink-0 rounded-md bg-[#0B192C] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#132742]"
+              >
+                Sign In / Register
+              </button>
+            )}
+          </div>
+        )}
 
         <main className="min-w-0 flex-1 px-4 py-6 lg:px-8">{children}</main>
       </div>

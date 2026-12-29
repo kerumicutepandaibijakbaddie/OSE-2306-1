@@ -16,9 +16,10 @@ import {
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  updateProfile,
 } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { addDoc, collection, doc, setDoc } from 'firebase/firestore';
+import { auth, db } from '../lib/firebase';
 import {
   APP_NAME,
   BOOTSTRAP_ADMIN_EMAILS,
@@ -27,7 +28,7 @@ import {
   PROJECT_TITLE,
   REQUIRED_COMPANY_DOMAIN,
 } from '../lib/constants';
-import type { UserProfile } from '../lib/types';
+import type { ActivityLogRecord, UserProfile } from '../lib/types';
 import { CompanyLogo } from './CompanyLogo';
 
 type AuthMode = 'login' | 'register' | 'forgot';
@@ -39,6 +40,9 @@ interface AuthPortalProps {
   onRefreshStatus?: () => void;
   onSignOut?: () => void;
   onEnterPreview?: () => void;
+  onRegisterStart?: () => void;
+  onRegisterSuccess?: (profile: UserProfile) => void;
+  onRegisterError?: () => void;
 }
 
 function normalizeEmail(raw: string): string {
@@ -77,6 +81,12 @@ function mapAuthError(err: unknown): string {
   if (msg.includes('auth/invalid-email')) {
     return 'Please enter a valid @oceanstarelite.com email address.';
   }
+  if (msg.includes('auth/network-request-failed')) {
+    return 'Network error contacting Firebase Authentication. Please check your internet connection.';
+  }
+  if (msg.includes('permission-denied') || msg.includes('Missing or insufficient permissions')) {
+    return 'Firestore permission denied. Please confirm your updated firestore.rules are published in Firebase Console.';
+  }
   return msg;
 }
 
@@ -87,6 +97,9 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
   onRefreshStatus,
   onSignOut,
   onEnterPreview,
+  onRegisterStart,
+  onRegisterSuccess,
+  onRegisterError,
 }) => {
   const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
@@ -213,34 +226,56 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
           setSubmitting(false);
           return;
         }
-        const cred = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
-        const isAdminEmail = isBootstrapAdminEmail(normalizedEmail);
-        const newProfile: UserProfile = {
-          uid: cred.user.uid,
-          email: normalizedEmail,
-          displayName: displayName.trim(),
-          department: department.trim() || 'HSE',
-          jobTitle: jobTitle.trim() || (isAdminEmail ? 'Portal Administrator' : 'Staff'),
-          role: isAdminEmail ? 'admin' : 'staff',
-          status: isAdminEmail ? 'approved' : 'pending',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        };
+        onRegisterStart?.();
         try {
+          const cred = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
+          const trimmedName = displayName.trim();
+          await updateProfile(cred.user, { displayName: trimmedName }).catch(() => {});
+
+          const isAdminEmail = isBootstrapAdminEmail(normalizedEmail);
+          const now = new Date().toISOString();
+          const newProfile: UserProfile = {
+            uid: cred.user.uid,
+            email: normalizedEmail,
+            displayName: trimmedName,
+            department: department.trim() || 'HSE',
+            jobTitle: jobTitle.trim() || (isAdminEmail ? 'Portal Administrator' : 'Staff'),
+            role: isAdminEmail ? 'admin' : 'staff',
+            status: isAdminEmail ? 'approved' : 'pending',
+            createdAt: now,
+            updatedAt: now,
+          };
+
           await setDoc(doc(db, 'users', cred.user.uid), newProfile);
-        } catch (fsErr) {
-          handleFirestoreError(fsErr, OperationType.WRITE, `users/${cred.user.uid}`);
+
+          // Persist registration audit event in activity_logs
+          const regLog: ActivityLogRecord = {
+            timestamp: now,
+            userEmail: normalizedEmail,
+            userName: trimmedName,
+            role: newProfile.role,
+            actionType: 'CREATE',
+            module: 'User Registration',
+            recordId: cred.user.uid,
+            details: isAdminEmail
+              ? 'Registered and auto-approved super admin account.'
+              : 'Registered new @oceanstarelite.com account (default Staff, pending approval).',
+          };
+          await addDoc(collection(db, 'activity_logs'), regLog).catch(() => {});
+
+          // Send verification email in background
+          void sendEmailVerification(cred.user).catch(() => {});
+
+          onRegisterSuccess?.(newProfile);
+          setInfo(
+            isAdminEmail
+              ? 'Admin account initialized and approved.'
+              : 'Account registered with Staff role and queued for Admin approval.',
+          );
+        } catch (regErr) {
+          onRegisterError?.();
+          throw regErr;
         }
-        try {
-          await sendEmailVerification(cred.user);
-        } catch {
-          // non-blocking verification email
-        }
-        setInfo(
-          isAdminEmail
-            ? 'Admin account initialized and approved.'
-            : 'Account registered with Staff role and queued for Admin approval.',
-        );
       }
     } catch (err) {
       setError(mapAuthError(err));
@@ -456,8 +491,11 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                 onClick={onEnterPreview}
                 className="text-xs font-medium text-[#0284C7] hover:underline"
               >
-                Preview portal with local sample data (read/test only)
+                Preview portal (read-only sample data)
               </button>
+              <p className="mt-1 text-[11px] text-slate-400">
+                Editing, uploading, and saving require signing in or registering.
+              </p>
             </div>
           )}
         </div>
