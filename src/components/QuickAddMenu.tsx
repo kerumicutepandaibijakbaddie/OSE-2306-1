@@ -5,6 +5,7 @@ import {
   BarChart3,
   GitBranch,
   GraduationCap,
+  Leaf,
   Recycle,
   Scale,
   X,
@@ -38,7 +39,7 @@ const ACTIONS: Array<{
   {
     module: 'legal',
     title: 'Update Legal Compliance (EOC)',
-    subtitle: 'DRSB-HSE-REG-0001 regulatory register',
+    subtitle: 'HSE-REG-0001 regulatory register',
     icon: Scale,
   },
   {
@@ -64,6 +65,12 @@ const ACTIONS: Array<{
     title: 'Update Training Matrix',
     subtitle: 'Add personnel role or edit M/C/R/S codes',
     icon: GraduationCap,
+  },
+  {
+    module: 'ghg',
+    title: 'Log GHG Emissions',
+    subtitle: 'Daily fuel, flaring, venting & Scope 2 activity',
+    icon: Leaf,
   },
 ];
 

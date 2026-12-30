@@ -1,7 +1,9 @@
 import { doc, writeBatch } from 'firebase/firestore';
-import { DEFAULT_SW_REF_DATA } from './constants';
+import { DEFAULT_GHG_PARAMETERS, DEFAULT_SW_REF_DATA } from './constants';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import type {
+  GhgDailyLogRecord,
+  GhgDenominatorsRecord,
   HsePerformanceRecord,
   IncidentRecord,
   KpiDefinitionRecord,
@@ -575,6 +577,145 @@ export const SEED_TRAINING: TrainingRoleRecord[] = [
   },
 ];
 
+export const SEED_GHG_DAILY_LOGS: GhgDailyLogRecord[] = [
+  {
+    date: '2027-01-05',
+    fuelGasSm3: 18500,
+    dieselL: 1420,
+    gasFlaredSm3: 2400,
+    gasVentedSm3: 120,
+    fugitiveCh4Kg: 14,
+    r134aKg: 0,
+    r410aKg: 0,
+    r32Kg: 0,
+    electricityKwh: 320,
+    notes: 'Normal production — turbine A & B online',
+  },
+  {
+    date: '2027-01-12',
+    fuelGasSm3: 19100,
+    dieselL: 1380,
+    gasFlaredSm3: 2850,
+    gasVentedSm3: 95,
+    fugitiveCh4Kg: 12,
+    r134aKg: 1.5,
+    r410aKg: 0,
+    r32Kg: 0,
+    electricityKwh: 310,
+    notes: 'HVAC galley chiller top-up (R-134a)',
+  },
+  {
+    date: '2027-01-20',
+    fuelGasSm3: 17900,
+    dieselL: 1650,
+    gasFlaredSm3: 4100,
+    gasVentedSm3: 140,
+    fugitiveCh4Kg: 18,
+    r134aKg: 0,
+    r410aKg: 0,
+    r32Kg: 0,
+    electricityKwh: 290,
+    notes: 'Separator blowdown / elevated flaring',
+  },
+  {
+    date: '2027-02-04',
+    fuelGasSm3: 18200,
+    dieselL: 1510,
+    gasFlaredSm3: 2150,
+    gasVentedSm3: 85,
+    fugitiveCh4Kg: 11,
+    r134aKg: 0,
+    r410aKg: 0,
+    r32Kg: 0,
+    electricityKwh: 305,
+    notes: 'Steady offshore operations',
+  },
+  {
+    date: '2027-02-15',
+    fuelGasSm3: 19400,
+    dieselL: 1720,
+    gasFlaredSm3: 3200,
+    gasVentedSm3: 110,
+    fugitiveCh4Kg: 16,
+    r134aKg: 0,
+    r410aKg: 2.0,
+    r32Kg: 0,
+    electricityKwh: 340,
+    notes: 'Living quarters split AC maintenance (R-410A)',
+  },
+  {
+    date: '2027-03-03',
+    fuelGasSm3: 20100,
+    dieselL: 1490,
+    gasFlaredSm3: 2600,
+    gasVentedSm3: 90,
+    fugitiveCh4Kg: 13,
+    r134aKg: 0,
+    r410aKg: 0,
+    r32Kg: 0,
+    electricityKwh: 315,
+    notes: 'Offloading campaign day 1',
+  },
+  {
+    date: '2027-03-18',
+    fuelGasSm3: 18800,
+    dieselL: 1840,
+    gasFlaredSm3: 2950,
+    gasVentedSm3: 105,
+    fugitiveCh4Kg: 15,
+    r134aKg: 0,
+    r410aKg: 0,
+    r32Kg: 1.0,
+    electricityKwh: 330,
+    notes: 'Control room cooling unit top-up (R-32)',
+  },
+  {
+    date: '2027-04-06',
+    fuelGasSm3: 17600,
+    dieselL: 1320,
+    gasFlaredSm3: 1980,
+    gasVentedSm3: 75,
+    fugitiveCh4Kg: 10,
+    r134aKg: 0,
+    r410aKg: 0,
+    r32Kg: 0,
+    electricityKwh: 295,
+    notes: 'Optimized fuel gas recovery',
+  },
+  {
+    date: '2027-04-21',
+    fuelGasSm3: 18950,
+    dieselL: 1580,
+    gasFlaredSm3: 2450,
+    gasVentedSm3: 88,
+    fugitiveCh4Kg: 12,
+    r134aKg: 0,
+    r410aKg: 0,
+    r32Kg: 0,
+    electricityKwh: 300,
+    notes: 'Normal operations',
+  },
+  {
+    date: '2027-05-10',
+    fuelGasSm3: 19300,
+    dieselL: 1460,
+    gasFlaredSm3: 2200,
+    gasVentedSm3: 82,
+    fugitiveCh4Kg: 11,
+    r134aKg: 0,
+    r410aKg: 0,
+    r32Kg: 0,
+    electricityKwh: 325,
+    notes: 'Gas lift compressor running smoothly',
+  },
+];
+
+export const SEED_GHG_DENOMINATORS: GhgDenominatorsRecord = {
+  reportingYear: 2027,
+  throughputBbl: 485000,
+  manhoursWorked: 826800,
+};
+
 export async function seedDemoDataToFirestore(): Promise<void> {
   const ts = nowIso();
   const batch = writeBatch(db);
@@ -607,6 +748,17 @@ export async function seedDemoDataToFirestore(): Promise<void> {
   SEED_TRAINING.forEach((item, i) => {
     batch.set(doc(db, 'training_matrix', `demo_role_${i + 1}`), { ...item, updatedAt: ts });
   });
+  SEED_GHG_DAILY_LOGS.forEach((item, i) => {
+    batch.set(doc(db, 'ghg_daily_log', `demo_ghg_${i + 1}`), { ...item, updatedAt: ts });
+  });
+  batch.set(doc(db, 'ghg_parameters', 'default'), {
+    ...DEFAULT_GHG_PARAMETERS,
+    updatedAt: ts,
+  });
+  batch.set(doc(db, 'ghg_denominators', 'default'), {
+    ...SEED_GHG_DENOMINATORS,
+    updatedAt: ts,
+  });
 
   try {
     await batch.commit();
@@ -614,3 +766,4 @@ export async function seedDemoDataToFirestore(): Promise<void> {
     handleFirestoreError(err, OperationType.WRITE, 'batch_demo_seed');
   }
 }
+

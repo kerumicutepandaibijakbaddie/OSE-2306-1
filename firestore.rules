@@ -99,8 +99,8 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------
-    // 7 OPERATIONAL MODULES (Incidents, Performance, Legal,
-    // MOC, Scheduled Waste, Leading Indicators, Training)
+    // 8 OPERATIONAL MODULES (Incidents, Performance, Legal,
+    // MOC, Scheduled Waste, Leading Indicators, Training, GHG)
     // ---------------------------------------------------------
     function isOperationalCollection(col) {
       return col in [
@@ -112,7 +112,10 @@ service cloud.firestore {
         'sw_movements',
         'sw_ref_data',
         'leading_indicators',
-        'training_matrix'
+        'training_matrix',
+        'ghg_daily_log',
+        'ghg_parameters',
+        'ghg_denominators'
       ];
     }
 

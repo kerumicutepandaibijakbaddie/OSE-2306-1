@@ -27,6 +27,7 @@ import { QuickAddMenu } from './components/QuickAddMenu';
 import { ToastProvider, useToast } from './components/ToastContext';
 import { ActivityLogsPanel } from './components/modules/ActivityLogsPanel';
 import { AdminPanel } from './components/modules/AdminPanel';
+import { GhgModule } from './components/modules/GhgModule';
 import { IncidentsModule } from './components/modules/IncidentsModule';
 import { LeadingIndicatorModule } from './components/modules/LeadingIndicatorModule';
 import { LegalModule } from './components/modules/LegalModule';
@@ -37,6 +38,8 @@ import { TrainingModule } from './components/modules/TrainingModule';
 import { TrashPanel } from './components/modules/TrashPanel';
 import {
   BOOTSTRAP_ADMIN_EMAILS,
+  DEFAULT_GHG_DENOMINATORS,
+  DEFAULT_GHG_PARAMETERS,
   DEFAULT_SETTINGS,
   DEFAULT_SW_REF_DATA,
   DOMAIN_ERROR_MESSAGE,
@@ -45,6 +48,8 @@ import {
   routeToModule,
 } from './lib/constants';
 import {
+  SEED_GHG_DAILY_LOGS,
+  SEED_GHG_DENOMINATORS,
   SEED_INCIDENTS,
   SEED_KPI_DEFS,
   SEED_LEADING,
@@ -60,6 +65,9 @@ import type {
   ActivityActionType,
   ActivityLogRecord,
   AppSettings,
+  GhgDailyLogRecord,
+  GhgDenominatorsRecord,
+  GhgParametersRecord,
   HsePerformanceRecord,
   IncidentRecord,
   KpiDefinitionRecord,
@@ -108,6 +116,8 @@ function getRecordRefLabel(colName: string, rec: Record<string, unknown>, id: st
       return String(rec.activity || rec.no || id);
     case 'training_matrix':
       return String(rec.roleTitle || id);
+    case 'ghg_daily_log':
+      return `GHG · ${String(rec.date || id)}`;
     default:
       return id;
   }
@@ -156,6 +166,10 @@ function PortalRoot() {
   const [swRefData, setSwRefData] = useState<SwRefDataRecord[]>(DEFAULT_SW_REF_DATA);
   const [leading, setLeading] = useState<LeadingIndicatorRecord[]>([]);
   const [training, setTraining] = useState<TrainingRoleRecord[]>([]);
+  const [ghgLogs, setGhgLogs] = useState<GhgDailyLogRecord[]>([]);
+  const [ghgParams, setGhgParams] = useState<GhgParametersRecord>(DEFAULT_GHG_PARAMETERS);
+  const [ghgDenominators, setGhgDenominators] =
+    useState<GhgDenominatorsRecord>(DEFAULT_GHG_DENOMINATORS);
 
   const pushPath = useCallback((nextPath: string, replace = false) => {
     const clean = nextPath || '/';
@@ -342,7 +356,7 @@ function PortalRoot() {
         // default settings apply
       }
 
-      const [inc, perf, defs, leg, moc, sw, swRef, lead, train] = await Promise.all([
+      const [inc, perf, defs, leg, moc, sw, swRef, lead, train, ghg] = await Promise.all([
         fetchCollection<IncidentRecord>('incidents'),
         fetchCollection<HsePerformanceRecord>('hse_performance'),
         fetchCollection<KpiDefinitionRecord>('kpi_definitions'),
@@ -352,6 +366,7 @@ function PortalRoot() {
         fetchCollection<SwRefDataRecord>('sw_ref_data'),
         fetchCollection<LeadingIndicatorRecord>('leading_indicators'),
         fetchCollection<TrainingRoleRecord>('training_matrix'),
+        fetchCollection<GhgDailyLogRecord>('ghg_daily_log', 1000),
       ]);
 
       setIncidents(inc);
@@ -363,6 +378,30 @@ function PortalRoot() {
       setSwRefData(swRef.length > 0 ? swRef : DEFAULT_SW_REF_DATA);
       setLeading(lead);
       setTraining(train);
+      setGhgLogs(ghg);
+
+      try {
+        const [pSnap, dSnap] = await Promise.all([
+          getDoc(doc(db, 'ghg_parameters', 'default')),
+          getDoc(doc(db, 'ghg_denominators', 'default')),
+        ]);
+        if (pSnap.exists()) {
+          setGhgParams({ ...DEFAULT_GHG_PARAMETERS, ...(pSnap.data() as Partial<GhgParametersRecord>) });
+        } else {
+          setGhgParams(DEFAULT_GHG_PARAMETERS);
+        }
+        if (dSnap.exists()) {
+          setGhgDenominators({
+            ...DEFAULT_GHG_DENOMINATORS,
+            ...(dSnap.data() as Partial<GhgDenominatorsRecord>),
+          });
+        } else {
+          setGhgDenominators(DEFAULT_GHG_DENOMINATORS);
+        }
+      } catch {
+        setGhgParams(DEFAULT_GHG_PARAMETERS);
+        setGhgDenominators(DEFAULT_GHG_DENOMINATORS);
+      }
 
       if (userProfile.role === 'admin') {
         const [usersList, logsList, trashList] = await Promise.all([
@@ -429,6 +468,9 @@ function PortalRoot() {
     setSwRefData(DEFAULT_SW_REF_DATA.map((r, i) => ({ ...r, id: `prev_ref_${i + 1}` })));
     setLeading(SEED_LEADING.map((r, i) => ({ ...r, id: `prev_lead_${i + 1}` })));
     setTraining(SEED_TRAINING.map((r, i) => ({ ...r, id: `prev_role_${i + 1}` })));
+    setGhgLogs(SEED_GHG_DAILY_LOGS.map((r, i) => ({ ...r, id: `prev_ghg_${i + 1}` })));
+    setGhgParams(DEFAULT_GHG_PARAMETERS);
+    setGhgDenominators(SEED_GHG_DENOMINATORS);
     setAllUsers([]);
     setActivityLogs([]);
     setTrashItems([]);
@@ -454,6 +496,9 @@ function PortalRoot() {
     setSwMovements([]);
     setLeading([]);
     setTraining([]);
+    setGhgLogs([]);
+    setGhgParams(DEFAULT_GHG_PARAMETERS);
+    setGhgDenominators(DEFAULT_GHG_DENOMINATORS);
     setActiveModule('overview');
   }, []);
 
@@ -509,6 +554,9 @@ function PortalRoot() {
         case 'training_matrix':
           setTraining(await fetchCollection<TrainingRoleRecord>('training_matrix'));
           break;
+        case 'ghg_daily_log':
+          setGhgLogs(await fetchCollection<GhgDailyLogRecord>('ghg_daily_log', 1000));
+          break;
       }
     },
     [fetchCollection],
@@ -525,6 +573,7 @@ function PortalRoot() {
       sw_ref_data: swRefData,
       leading_indicators: leading,
       training_matrix: training,
+      ghg_daily_log: ghgLogs,
     };
     return listMap[colName]?.find((r) => r.id === id) as Record<string, unknown> | undefined;
   };
@@ -767,6 +816,62 @@ function PortalRoot() {
     }
   };
 
+  const saveGhgParameters = async (next: GhgParametersRecord) => {
+    if (guardPreviewReadOnly()) return;
+    if (!profile || (profile.role !== 'admin' && profile.role !== 'staff')) {
+      showToast('You do not have permission to edit GHG parameters.', 'error');
+      return;
+    }
+    const payload = stripUndefined({
+      ...next,
+      gridFactorKgPerKwh:
+        next.gridFactorKgPerKwh === undefined ? null : next.gridFactorKgPerKwh,
+      updatedAt: new Date().toISOString(),
+      updatedBy: profile.email.toLowerCase(),
+    });
+    try {
+      await setDoc(doc(db, 'ghg_parameters', 'default'), payload);
+      setGhgParams(payload as unknown as GhgParametersRecord);
+      await logActivity(
+        'SETTINGS_UPDATED',
+        'GHG Emissions',
+        'default',
+        `Updated GHG parameters (Year: ${next.reportingYear}, GWP: ${next.gwpSet}, Grid EF: ${next.gridFactorKgPerKwh ?? 'unset'})`,
+      );
+      showToast('GHG calculation parameters saved.');
+    } catch (err) {
+      showToast('Failed to save GHG parameters. Check permissions.', 'error');
+      handleFirestoreError(err, OperationType.WRITE, 'ghg_parameters/default');
+    }
+  };
+
+  const saveGhgDenominators = async (next: GhgDenominatorsRecord) => {
+    if (guardPreviewReadOnly()) return;
+    if (!profile || (profile.role !== 'admin' && profile.role !== 'staff')) {
+      showToast('You do not have permission to edit GHG intensity denominators.', 'error');
+      return;
+    }
+    const payload = stripUndefined({
+      ...next,
+      updatedAt: new Date().toISOString(),
+      updatedBy: profile.email.toLowerCase(),
+    });
+    try {
+      await setDoc(doc(db, 'ghg_denominators', 'default'), payload);
+      setGhgDenominators(payload as unknown as GhgDenominatorsRecord);
+      await logActivity(
+        'EDIT',
+        'GHG Emissions',
+        'denominators',
+        `Updated annual intensity denominators (Throughput: ${next.throughputBbl} bbl, Manhours: ${next.manhoursWorked} hrs)`,
+      );
+      showToast('Annual intensity denominators saved.');
+    } catch (err) {
+      showToast('Failed to save GHG denominators. Check permissions.', 'error');
+      handleFirestoreError(err, OperationType.WRITE, 'ghg_denominators/default');
+    }
+  };
+
   const handleSeedDemo = async () => {
     if (guardPreviewReadOnly()) return;
     if (!profile || profile.role !== 'admin') return;
@@ -778,9 +883,9 @@ function PortalRoot() {
         'BULK_UPLOAD',
         'Admin & Settings',
         'seed_demo',
-        'Loaded sample OSE HSSE FPSO SEPAT demo dataset across all 7 modules',
+        'Loaded sample OSE HSSE FPSO SEPAT demo dataset across all 8 modules',
       );
-      showToast('Sample OSE HSSE FPSO SEPAT demo dataset loaded across all 7 modules.');
+      showToast('Sample OSE HSSE FPSO SEPAT demo dataset loaded across all 8 modules.');
     } catch (err) {
       showToast('Failed to seed demo data. Check Firestore security rules.', 'error');
       console.error(err);
@@ -884,6 +989,9 @@ function PortalRoot() {
           swRefData={swRefData}
           leading={leading}
           training={training}
+          ghgLogs={ghgLogs}
+          ghgParams={ghgParams}
+          ghgDenominators={ghgDenominators}
           settings={settings}
           pendingUsersCount={pendingCount}
           isAdmin={isAdmin}
@@ -987,6 +1095,22 @@ function PortalRoot() {
           onSave={(rec, id) => saveRecord('training_matrix', rec, id, 'Training Matrix')}
           onBulkImport={(rows) => bulkImportRecords('training_matrix', rows, 'Training Matrix')}
           onDelete={(id) => softDeleteRecord('training_matrix', id, 'Training Matrix')}
+        />
+      )}
+
+      {activeModule === 'ghg' && (
+        <GhgModule
+          logs={ghgLogs}
+          params={ghgParams}
+          denominators={ghgDenominators}
+          canEdit={canEdit}
+          canDelete={isAdmin}
+          globalSearch={globalSearch}
+          onSaveLog={(rec, id) => saveRecord('ghg_daily_log', rec, id, 'GHG Emissions')}
+          onBulkImportLogs={(rows) => bulkImportRecords('ghg_daily_log', rows, 'GHG Emissions')}
+          onDeleteLog={(id) => softDeleteRecord('ghg_daily_log', id, 'GHG Emissions')}
+          onSaveParameters={saveGhgParameters}
+          onSaveDenominators={saveGhgDenominators}
         />
       )}
 

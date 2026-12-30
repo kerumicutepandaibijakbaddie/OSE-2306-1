@@ -33,6 +33,7 @@ export type NavModuleId =
   | 'scheduled_waste'
   | 'leading'
   | 'training'
+  | 'ghg'
   | 'admin'
   | 'logs'
   | 'trash';
@@ -257,3 +258,59 @@ export interface ComputedSwRow extends SwMovementRecord {
   daysInStorage: number;
   storageAlert: boolean;
 }
+
+export type GwpSet = 'AR5' | 'AR6';
+
+export interface GhgDailyLogRecord {
+  id?: string;
+  date: string;
+  fuelGasSm3: number;
+  dieselL: number;
+  gasFlaredSm3: number;
+  gasVentedSm3: number;
+  fugitiveCh4Kg: number;
+  r134aKg: number;
+  r410aKg: number;
+  r32Kg: number;
+  electricityKwh: number;
+  notes?: string;
+  updatedAt?: string;
+}
+
+export interface GhgParametersRecord {
+  id?: string;
+  reportingYear: number;
+  gwpSet: GwpSet;
+  ch4MoleFraction: number;
+  c2h6MoleFraction: number;
+  c3h8MoleFraction: number;
+  molarVolumeSm3PerKmol: number;
+  flareEfficiency: number;
+  lhvCh4MjPerSm3: number;
+  lhvC2h6MjPerSm3: number;
+  lhvC3h8MjPerSm3: number;
+  dieselDensityKgPerL: number;
+  dieselNcvMjPerKg: number;
+  fuelGasEfCo2: number;
+  fuelGasEfCh4: number;
+  fuelGasEfN2o: number;
+  dieselEfCo2: number;
+  dieselEfCh4: number;
+  dieselEfN2o: number;
+  gwpR134a: number;
+  gwpR410a: number;
+  gwpR32: number;
+  gridFactorKgPerKwh: number | null;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface GhgDenominatorsRecord {
+  id?: string;
+  reportingYear: number;
+  throughputBbl: number;
+  manhoursWorked: number;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+

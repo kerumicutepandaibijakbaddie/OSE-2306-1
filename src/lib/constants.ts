@@ -1,10 +1,18 @@
-import type { AppSettings, LegalDomain, NavModuleId, SwRefDataRecord, TrainingCode } from './types';
+import type {
+  AppSettings,
+  GhgDenominatorsRecord,
+  GhgParametersRecord,
+  LegalDomain,
+  NavModuleId,
+  SwRefDataRecord,
+  TrainingCode,
+} from './types';
 
 export const APP_NAME = 'rumi-ose-hsse.com';
 export const PROJECT_TITLE =
   'OSE HSSE FPSO SEPAT INTEGRATED REDEVELOPMENT, OPERATION AND MAINTENANCE';
 export const PROJECT_SUBTITLE = 'HSSE Management & Analytics Portal';
-export const LEGAL_DOC_REF = 'DRSB-HSE-REG-0001';
+export const LEGAL_DOC_REF = 'HSE-REG-0001';
 export const LEGAL_DOC_REV = 'Rev 0 · Year 2026';
 
 /**
@@ -31,6 +39,7 @@ export const MODULE_ROUTES: Record<NavModuleId, string> = {
   scheduled_waste: '/scheduled-waste',
   leading: '/leading-indicators',
   training: '/training',
+  ghg: '/ghg',
   admin: '/admin',
   logs: '/admin/logs',
   trash: '/admin/trash',
@@ -50,6 +59,37 @@ export const DEFAULT_SETTINGS: AppSettings = {
   swDiversionTargetPct: 30,
   swStorageAlertDays: 90,
   projectName: PROJECT_TITLE,
+};
+
+export const DEFAULT_GHG_PARAMETERS: GhgParametersRecord = {
+  reportingYear: 2027,
+  gwpSet: 'AR5',
+  ch4MoleFraction: 0.8,
+  c2h6MoleFraction: 0.15,
+  c3h8MoleFraction: 0.05,
+  molarVolumeSm3PerKmol: 23.645,
+  flareEfficiency: 0.98,
+  lhvCh4MjPerSm3: 35.8,
+  lhvC2h6MjPerSm3: 63.7,
+  lhvC3h8MjPerSm3: 91.2,
+  dieselDensityKgPerL: 0.8375,
+  dieselNcvMjPerKg: 42.6,
+  fuelGasEfCo2: 56.1,
+  fuelGasEfCh4: 0.001,
+  fuelGasEfN2o: 0.0001,
+  dieselEfCo2: 74.1,
+  dieselEfCh4: 0.003,
+  dieselEfN2o: 0.0006,
+  gwpR134a: 1430,
+  gwpR410a: 2088,
+  gwpR32: 677,
+  gridFactorKgPerKwh: null,
+};
+
+export const DEFAULT_GHG_DENOMINATORS: GhgDenominatorsRecord = {
+  reportingYear: 2027,
+  throughputBbl: 0,
+  manhoursWorked: 0,
 };
 
 export const LEGAL_DOMAINS: LegalDomain[] = [

@@ -7,6 +7,8 @@ import {
   Clock,
   GitBranch,
   GraduationCap,
+  Leaf,
+  Recycle,
   Scale,
   ShieldCheck,
 } from 'lucide-react';
@@ -30,9 +32,13 @@ import {
   computeSwSummaryForMonth,
   computeTrainingSummary,
 } from '../lib/calculations';
+import { computeGhgSummary, formatNum } from '../lib/ghgCalculations';
 import { PROJECT_TITLE } from '../lib/constants';
 import type {
   AppSettings,
+  GhgDailyLogRecord,
+  GhgDenominatorsRecord,
+  GhgParametersRecord,
   HsePerformanceRecord,
   IncidentRecord,
   LeadingIndicatorRecord,
@@ -53,6 +59,9 @@ interface ExecutiveOverviewProps {
   swRefData: SwRefDataRecord[];
   leading: LeadingIndicatorRecord[];
   training: TrainingRoleRecord[];
+  ghgLogs: GhgDailyLogRecord[];
+  ghgParams: GhgParametersRecord;
+  ghgDenominators: GhgDenominatorsRecord;
   settings: AppSettings;
   pendingUsersCount: number;
   isAdmin: boolean;
@@ -70,6 +79,9 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
   swRefData,
   leading,
   training,
+  ghgLogs,
+  ghgParams,
+  ghgDenominators,
   settings,
   pendingUsersCount,
   isAdmin,
@@ -90,6 +102,7 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
   const swSummary = computeSwSummaryForMonth(swRows, latestSwMonth, settings.swDiversionTargetPct);
   const leadSummary = computeLeadingSummary(leading);
   const trainSummary = computeTrainingSummary(training);
+  const ghgSummary = computeGhgSummary(ghgLogs, ghgParams, ghgDenominators);
 
   const manHoursRow = performance.find((p) =>
     p.indicator.toLowerCase().includes('man-hour'),
@@ -103,7 +116,8 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
     mocRecords.length === 0 &&
     swMovements.length === 0 &&
     leading.length === 0 &&
-    training.length === 0;
+    training.length === 0 &&
+    ghgLogs.length === 0;
 
   const domainChartData = legalSummary.byDomain.map((d) => ({
     name: d.domain
@@ -138,7 +152,7 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
   if (legalSummary.nonCompliant > 0) {
     alerts.push({
       title: `${legalSummary.nonCompliant} Non-Compliant Legal Item${legalSummary.nonCompliant > 1 ? 's' : ''}`,
-      detail: 'DRSB-HSE-REG-0001 requires corrective action',
+      detail: 'HSE-REG-0001 requires corrective action',
       severity: 'red',
       target: 'legal',
     });
@@ -176,7 +190,7 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
             Executive HSSE Overview
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            {PROJECT_TITLE} · Consolidated view across 7 HSSE modules
+            {PROJECT_TITLE} · Consolidated view across 8 HSSE modules
           </p>
         </div>
         {isEmpty && isAdmin && onSeedDemo && (
@@ -192,7 +206,7 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
       </div>
 
       {/* Primary KPI Strip */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <button
           type="button"
           onClick={() => onNavigate('performance')}
@@ -250,7 +264,7 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
           className="rounded-lg border border-slate-200 bg-white p-5 text-left transition-colors hover:border-sky-300"
         >
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Open MOCs & 3R Rate</span>
+            <span>Open MOCs</span>
             <GitBranch className="h-4 w-4 text-[#0284C7]" />
           </div>
           <div className="mt-2 font-data text-2xl font-semibold text-slate-900">
@@ -258,7 +272,52 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
             <span className="text-sm font-normal text-slate-400">open</span>
           </div>
           <div className="mt-1 text-xs text-slate-500">
-            {mocSummary.overdueCount} overdue · {swSummary.diversionRate}% 3R waste rate
+            {mocSummary.overdueCount} overdue (&gt;{settings.mocOverdueDays}d)
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('scheduled_waste')}
+          className="rounded-lg border border-slate-200 bg-white p-5 text-left transition-colors hover:border-sky-300"
+        >
+          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+            <span>3R Waste Rate</span>
+            <Recycle className="h-4 w-4 text-emerald-600" />
+          </div>
+          <div className="mt-2 font-data text-2xl font-semibold text-slate-900">
+            {swSummary.diversionRate}%
+          </div>
+          <div className="mt-1 text-xs text-slate-500">
+            {swSummary.onTarget ? 'On target' : 'Below target'} ({settings.swDiversionTargetPct}%)
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('ghg')}
+          className="rounded-lg border border-slate-200 bg-white p-5 text-left transition-colors hover:border-sky-300"
+        >
+          <div className="flex items-center justify-between gap-1 text-xs font-medium text-slate-500">
+            <span>Total GHG Emissions (YTD)</span>
+            <Leaf className="h-4 w-4 shrink-0 text-emerald-600" />
+          </div>
+          <div className="mt-2 font-data text-2xl font-semibold text-slate-900">
+            {formatNum(ghgSummary.totalTco2e, 2)}{' '}
+            <span className="text-xs font-normal text-slate-400">tCO₂e</span>
+          </div>
+          <div className="mt-1 text-xs text-slate-500">
+            S1: {formatNum(ghgSummary.scope1Tco2e, 1)} · S2: {formatNum(ghgSummary.scope2Tco2e, 1)}
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+            {ghgSummary.gridFactorUnset && (
+              <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800">
+                Grid factor not set
+              </span>
+            )}
+            <span className="font-data text-slate-500">
+              {ghgSummary.activeDays} active day{ghgSummary.activeDays === 1 ? '' : 's'}
+            </span>
           </div>
         </button>
       </div>
@@ -272,7 +331,7 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
                 Legal & Regulatory Compliance by Domain
               </h2>
               <p className="text-xs text-slate-500">
-                DRSB-HSE-REG-0001 · Percentage score across 7 regulatory domains
+                HSE-REG-0001 · Percentage score across 7 regulatory domains
               </p>
             </div>
             <button
@@ -469,6 +528,76 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
             {swSummary.closingBalance} MT
           </p>
         </button>
+      </div>
+
+      {/* Compact GHG Monthly Trend & Intensity Card */}
+      <div className="rounded-lg border border-slate-200 bg-white p-5">
+        <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">
+                GHG Monthly Trend (tCO₂e) · FY {ghgSummary.reportingYear}
+              </h2>
+              {ghgSummary.gridFactorUnset && (
+                <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                  Grid factor not set
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Scope 1 + 2 emissions ·{' '}
+              {ghgSummary.kgCo2ePerBoe !== null
+                ? `Intensity: ${formatNum(ghgSummary.kgCo2ePerBoe, 2)} kg CO₂e / boe`
+                : ghgSummary.kgCo2ePerManhour !== null
+                  ? `Intensity: ${formatNum(ghgSummary.kgCo2ePerManhour, 3)} kg CO₂e / manhour`
+                  : `${formatNum(ghgSummary.totalTco2e, 2)} tCO₂e · ${ghgSummary.activeDays} active days`}
+              {ghgSummary.kgCo2ePerBoe !== null && ghgSummary.kgCo2ePerManhour !== null
+                ? ` · ${formatNum(ghgSummary.kgCo2ePerManhour, 3)} kg CO₂e / manhour`
+                : ''}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('ghg')}
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[#0284C7] hover:underline"
+          >
+            View GHG Module
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        <div className="h-48 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={ghgSummary.monthlyTrend}
+              margin={{ top: 6, right: 10, left: -12, bottom: 4 }}
+            >
+              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+              <XAxis
+                dataKey="month"
+                tick={{ fontSize: 11, fill: '#475569' }}
+                axisLine={{ stroke: '#CBD5E1' }}
+                tickLine={false}
+              />
+              <YAxis
+                tick={{ fontSize: 11, fill: '#475569' }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <Tooltip
+                formatter={(value: unknown) => [
+                  `${formatNum(Number(value) || 0, 2)} tCO₂e`,
+                  'Total Emissions',
+                ]}
+                contentStyle={{
+                  borderRadius: '8px',
+                  border: '1px solid #E2E8F0',
+                  fontSize: '12px',
+                }}
+              />
+              <Bar dataKey="total" fill="#0B192C" radius={[4, 4, 0, 0]} maxBarSize={36} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </div>
     </div>
   );

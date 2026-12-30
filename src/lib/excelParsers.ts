@@ -3,6 +3,7 @@ import { LEGAL_DOMAINS, TRAINING_PACKAGES } from './constants';
 import { computePerformanceTotal } from './calculations';
 import type {
   ComplianceStatus,
+  GhgDailyLogRecord,
   HsePerformanceRecord,
   IncidentRecord,
   LeadingIndicatorRecord,
@@ -464,3 +465,62 @@ export function parseTrainingRows(
   });
   return { valid, skipped };
 }
+
+export const GHG_TEMPLATE_HEADERS = [
+  'Date',
+  'Fuel gas combusted (Sm³)',
+  'Diesel combusted (L)',
+  'Gas flared (Sm³)',
+  'Gas vented (Sm³)',
+  'Fugitive methane (kg CH₄)',
+  'R-134a top-up (kg)',
+  'R-410A top-up (kg)',
+  'R-32 top-up (kg)',
+  'Purchased electricity (kWh)',
+  'Notes',
+];
+
+export function parseGhgRows(rows: Record<string, unknown>[]): ParsedResult<GhgDailyLogRecord> {
+  const valid: GhgDailyLogRecord[] = [];
+  let skipped = 0;
+
+  rows.forEach((r) => {
+    const date = toIsoDate(getCell(r, ['Date', 'Log Date', 'Day Date']));
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      skipped++;
+      return;
+    }
+
+    const fuelGasSm3 = toNum(getCell(r, ['Fuel gas combusted', 'Fuel gas', 'FuelGas']), 0);
+    const dieselL = toNum(getCell(r, ['Diesel combusted', 'Diesel']), 0);
+    const gasFlaredSm3 = toNum(getCell(r, ['Gas flared', 'Flaring', 'Flared']), 0);
+    const gasVentedSm3 = toNum(getCell(r, ['Gas vented', 'Venting', 'Vented']), 0);
+    const fugitiveCh4Kg = toNum(getCell(r, ['Fugitive methane', 'Fugitive CH4', 'Fugitive']), 0);
+    const r134aKg = toNum(getCell(r, ['R-134a', 'R134a']), 0);
+    const r410aKg = toNum(getCell(r, ['R-410A', 'R410A', 'R410a']), 0);
+    const r32Kg = toNum(getCell(r, ['R-32', 'R32']), 0);
+    const electricityKwh = toNum(
+      getCell(r, ['Purchased electricity', 'Electricity', 'Grid kWh', 'kWh']),
+      0,
+    );
+    const notes = toStr(getCell(r, ['Notes', 'Remarks', 'Comments']));
+
+    valid.push({
+      date,
+      fuelGasSm3: Math.max(0, fuelGasSm3),
+      dieselL: Math.max(0, dieselL),
+      gasFlaredSm3: Math.max(0, gasFlaredSm3),
+      gasVentedSm3: Math.max(0, gasVentedSm3),
+      fugitiveCh4Kg: Math.max(0, fugitiveCh4Kg),
+      r134aKg: Math.max(0, r134aKg),
+      r410aKg: Math.max(0, r410aKg),
+      r32Kg: Math.max(0, r32Kg),
+      electricityKwh: Math.max(0, electricityKwh),
+      notes,
+      updatedAt: new Date().toISOString(),
+    });
+  });
+
+  return { valid, skipped };
+}
+

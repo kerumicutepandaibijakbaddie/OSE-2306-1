@@ -131,7 +131,7 @@
     },
     "LegalRecord": {
       "title": "LegalRecord",
-      "description": "DRSB-HSE-REG-0001 Legal & Regulatory compliance item.",
+      "description": "HSE-REG-0001 Legal & Regulatory compliance item.",
       "type": "object",
       "properties": {
         "no": { "type": "string", "maxLength": 30 },
@@ -243,6 +243,71 @@
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["roleTitle", "department", "requirements"]
+    },
+    "GhgDailyLog": {
+      "title": "GhgDailyLog",
+      "description": "Daily GHG activity log entry for API Compendium 2021 calculations.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "maxLength": 32 },
+        "fuelGasSm3": { "type": "number" },
+        "dieselL": { "type": "number" },
+        "gasFlaredSm3": { "type": "number" },
+        "gasVentedSm3": { "type": "number" },
+        "fugitiveCh4Kg": { "type": "number" },
+        "r134aKg": { "type": "number" },
+        "r410aKg": { "type": "number" },
+        "r32Kg": { "type": "number" },
+        "electricityKwh": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["date"]
+    },
+    "GhgParameters": {
+      "title": "GhgParameters",
+      "description": "GHG calculation parameters, gas properties, GWP set, and API Compendium 2021 emission factors.",
+      "type": "object",
+      "properties": {
+        "reportingYear": { "type": "number" },
+        "gwpSet": { "type": "string", "enum": ["AR5", "AR6"] },
+        "ch4MoleFraction": { "type": "number" },
+        "c2h6MoleFraction": { "type": "number" },
+        "c3h8MoleFraction": { "type": "number" },
+        "molarVolumeSm3PerKmol": { "type": "number" },
+        "flareEfficiency": { "type": "number" },
+        "lhvCh4MjPerSm3": { "type": "number" },
+        "lhvC2h6MjPerSm3": { "type": "number" },
+        "lhvC3h8MjPerSm3": { "type": "number" },
+        "dieselDensityKgPerL": { "type": "number" },
+        "dieselNcvMjPerKg": { "type": "number" },
+        "fuelGasEfCo2": { "type": "number" },
+        "fuelGasEfCh4": { "type": "number" },
+        "fuelGasEfN2o": { "type": "number" },
+        "dieselEfCo2": { "type": "number" },
+        "dieselEfCh4": { "type": "number" },
+        "dieselEfN2o": { "type": "number" },
+        "gwpR134a": { "type": "number" },
+        "gwpR410a": { "type": "number" },
+        "gwpR32": { "type": "number" },
+        "gridFactorKgPerKwh": { "type": ["number", "null"] },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["reportingYear", "gwpSet"]
+    },
+    "GhgDenominators": {
+      "title": "GhgDenominators",
+      "description": "Annual production throughput and manhours worked for GHG intensity KPIs.",
+      "type": "object",
+      "properties": {
+        "reportingYear": { "type": "number" },
+        "throughputBbl": { "type": "number" },
+        "manhoursWorked": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["reportingYear"]
     }
   },
   "firestore": {
@@ -258,6 +323,9 @@
     "/sw_movements/{swId}": { "schema": { "$ref": "#/entities/SwMovement" }, "description": "Scheduled Waste Register." },
     "/sw_ref_data/{refId}": { "schema": { "$ref": "#/entities/SwRefData" }, "description": "SW First Schedule codes." },
     "/leading_indicators/{indId}": { "schema": { "$ref": "#/entities/LeadingIndicator" }, "description": "Leading Indicators." },
-    "/training_matrix/{roleId}": { "schema": { "$ref": "#/entities/TrainingRole" }, "description": "Training Matrix." }
+    "/training_matrix/{roleId}": { "schema": { "$ref": "#/entities/TrainingRole" }, "description": "Training Matrix." },
+    "/ghg_daily_log/{logId}": { "schema": { "$ref": "#/entities/GhgDailyLog" }, "description": "Daily GHG Activity Log." },
+    "/ghg_parameters/{paramId}": { "schema": { "$ref": "#/entities/GhgParameters" }, "description": "GHG Calculation Parameters & Emission Factors." },
+    "/ghg_denominators/{denomId}": { "schema": { "$ref": "#/entities/GhgDenominators" }, "description": "Annual GHG Intensity Denominators." }
   }
 }
